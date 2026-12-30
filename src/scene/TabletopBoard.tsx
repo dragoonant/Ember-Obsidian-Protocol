@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei';
+import { ContactShadows, Environment, Lightformer, OrbitControls, useGLTF } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import type { BoardProjectile, BoardUnit, ControlZoneState, GameLogEntry, GameState } from '../engine/game';
@@ -14,6 +14,8 @@ import {
 } from '../engine/grid';
 import { DroneMiniature } from './DroneMiniature';
 import { MechMiniature } from './MechMiniature';
+import { modelUrl, type ModelSlug } from './models';
+import { smoothNormals } from './smoothNormals';
 
 const TILE_SIZE = 2.0; // 1 Large Grid (75mm) = 2.0 world units -> 24x24 board
 const SUB_SIZE = TILE_SIZE / 3; // 1 Small Grid (25mm) = 0.667 world units
@@ -35,7 +37,18 @@ interface TabletopBoardProps {
   onTileHover?: (pos: GridPos | null) => void;
 }
 
-/** Safe async texture loader that returns null on 404 without throwing (KB resilience gotcha). */
+/** Deterministic PRNG for diorama rock/crater scatter. */
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Safe async texture loader that returns null on 404 without throwing. */
 function useOptionalTexture(url: string, repeatX = 1, repeatY = 1): THREE.Texture | null {
   const [tex, setTex] = useState<THREE.Texture | null>(null);
   useEffect(() => {
@@ -52,6 +65,7 @@ function useOptionalTexture(url: string, repeatX = 1, repeatY = 1): THREE.Textur
         loaded.wrapT = THREE.RepeatWrapping;
         loaded.repeat.set(repeatX, repeatY);
         loaded.colorSpace = THREE.SRGBColorSpace;
+        loaded.anisotropy = 8;
         loaded.needsUpdate = true;
         setTex(loaded);
       },
@@ -67,9 +81,183 @@ function useOptionalTexture(url: string, repeatX = 1, repeatY = 1): THREE.Textur
   return tex;
 }
 
-/** Cratered lunar basalt 12×12 tabletop plinth with etched 36×36 sub-grid & obsidian perimeter shards. */
+class PropErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+/** Renders a sculpted Hunyuan3D terrain prop scaled accurately to its 36×36 rules bounding box. */
+function SculptedTerrainProp({
+  slug,
+  targetSize,
+  position,
+  rotationY = 0,
+}: {
+  slug: ModelSlug;
+  targetSize: [number, number, number];
+  position: [number, number, number];
+  rotationY?: number;
+}) {
+  const gltf = useGLTF(modelUrl(slug));
+
+  const instance = useMemo(() => {
+    smoothNormals(gltf.scene, 45);
+    const root = gltf.scene.clone(true);
+    const box = new THREE.Box3().setFromObject(root);
+    const size = box.getSize(new THREE.Vector3());
+
+    const sx = size.x > 0.001 ? targetSize[0] / size.x : 1;
+    const sy = size.y > 0.001 ? targetSize[1] / size.y : 1;
+    const sz = size.z > 0.001 ? targetSize[2] / size.z : 1;
+    root.scale.set(sx, sy, sz);
+
+    const scaled = new THREE.Box3().setFromObject(root);
+    const center = scaled.getCenter(new THREE.Vector3());
+    root.position.set(-center.x, -scaled.min.y, -center.z);
+
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        const std = m as THREE.MeshStandardMaterial;
+        if (std && 'roughness' in std) {
+          if (slug === 'terrain-obsidian') {
+            std.roughness = 0.22;
+            std.metalness = 0.72;
+          } else {
+            std.roughness = Math.max(0.72, std.roughness || 0.85);
+            std.metalness = Math.min(0.35, std.metalness || 0.2);
+          }
+          std.envMapIntensity = 0.8;
+        }
+      }
+    });
+    return root;
+  }, [gltf.scene, slug, targetSize[0], targetSize[1], targetSize[2]]);
+
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <primitive object={instance} />
+    </group>
+  );
+}
+
+/**
+ * Gritty 3D Vertex-Displaced Lunar Regolith Diorama Table:
+ * - Sculpted 3D impact craters with raised dust rims and dished basins (matching proof_gritty_diorama!).
+ * - Scattered 3D lunar rubble pebbles (InstancedMesh, 1 draw call).
+ * - Sculpted black volcanic obsidian monolith crystal clusters framing the battlefield.
+ * - Subtle chalk-white etched 12×12 tactical grid & 36×36 sub-grid.
+ */
 function LunarBattlefieldBase() {
-  const basaltTex = useOptionalTexture('./art/lunar-basalt-board.webp', 3, 3);
+  const basaltTex = useOptionalTexture('./art/lunar-basalt-board.webp', 4, 4);
+
+  // Sculpted 3D craters placed in scenic spots & rim corners
+  const craters = useMemo(
+    () => [
+      { x: -10.8, z: -10.4, r: 2.3, depth: 0.34 },
+      { x: 10.6, z: -10.2, r: 2.1, depth: 0.3 },
+      { x: -10.5, z: 10.4, r: 2.2, depth: 0.32 },
+      { x: 10.8, z: 10.1, r: 2.4, depth: 0.35 },
+      { x: 0.2, z: 0.1, r: 1.55, depth: 0.2 },
+      { x: -6.8, z: -3.4, r: 1.35, depth: 0.16 },
+      { x: 6.9, z: 3.6, r: 1.45, depth: 0.18 },
+      { x: -4.2, z: 7.4, r: 1.25, depth: 0.15 },
+      { x: 4.4, z: -7.5, r: 1.3, depth: 0.16 },
+    ],
+    []
+  );
+
+  // Vertex-displaced lunar regolith surface mesh with authentic 3D craters & subtle terrain relief
+  const groundGeo = useMemo(() => {
+    const geo = new THREE.PlaneGeometry(27.6, 27.6, 160, 160);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i); // maps to -z after -PI/2 X rotation
+      const wz = -y;
+
+      let h = 0;
+      // Subtle lunar regolith undulations
+      h += Math.sin(x * 0.45) * Math.cos(wz * 0.48) * 0.025;
+      h += Math.sin(x * 1.35 + wz * 1.15) * 0.012;
+      h += Math.cos(x * 2.9 - wz * 2.6) * 0.006;
+
+      // Sculpted 3D craters: dished center + subtle raised ejecta rim
+      for (const c of craters) {
+        const d = Math.hypot(x - c.x, wz - c.z);
+        const nr = d / c.r;
+        if (nr < 1.65) {
+          if (nr < 0.82) {
+            const t = nr / 0.82;
+            h -= c.depth * (1 - t * t);
+          } else {
+            const rimT = (nr - 0.82) / 0.83;
+            const bell = Math.sin(rimT * Math.PI);
+            h += c.depth * 0.18 * bell * (1 - rimT * 0.45);
+          }
+        }
+      }
+
+      // Keep tile centers inside the playable 24x24 zone gently leveled so miniature bases sit flush
+      if (Math.abs(x) < 11.8 && Math.abs(wz) < 11.8) {
+        const tx = ((x + 12) % TILE_SIZE) - TILE_SIZE * 0.5;
+        const tz = ((wz + 12) % TILE_SIZE) - TILE_SIZE * 0.5;
+        const dTile = Math.hypot(tx, tz);
+        const centerFlatten = THREE.MathUtils.smoothstep(dTile, 0.35, 0.92);
+        h *= 0.25 + 0.75 * centerFlatten;
+      }
+
+      pos.setZ(i, h);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }, [craters]);
+
+  // Scattered 3D basalt rocks & gravel pebbles across diorama margins and crater rims (1 draw call)
+  const pebblesRef = useRef<THREE.InstancedMesh>(null);
+  const pebbleData = useMemo(() => {
+    const rng = mulberry32(42077);
+    const items: Array<{ pos: [number, number, number]; rot: [number, number, number]; scale: [number, number, number] }> = [];
+    for (let i = 0; i < 160; i++) {
+      const x = (rng() - 0.5) * 26.2;
+      const z = (rng() - 0.5) * 26.2;
+      // Avoid placing rocks right on center of playable tiles so units sit cleanly
+      const tx = Math.abs(((x + 12) % TILE_SIZE) - TILE_SIZE * 0.5);
+      const tz = Math.abs(((z + 12) % TILE_SIZE) - TILE_SIZE * 0.5);
+      if (Math.abs(x) < 11.5 && Math.abs(z) < 11.5 && tx < 0.65 && tz < 0.65) continue;
+      const s = 0.05 + rng() * 0.14;
+      items.push({
+        pos: [x, s * 0.35, z],
+        rot: [rng() * Math.PI, rng() * Math.PI, rng() * Math.PI],
+        scale: [s * (0.9 + rng() * 0.6), s * (0.55 + rng() * 0.5), s * (0.9 + rng() * 0.6)],
+      });
+    }
+    return items;
+  }, []);
+
+  useEffect(() => {
+    if (!pebblesRef.current) return;
+    const dummy = new THREE.Object3D();
+    pebbleData.forEach((p, idx) => {
+      dummy.position.set(...p.pos);
+      dummy.rotation.set(...p.rot);
+      dummy.scale.set(...p.scale);
+      dummy.updateMatrix();
+      pebblesRef.current!.setMatrixAt(idx, dummy.matrix);
+    });
+    pebblesRef.current.instanceMatrix.needsUpdate = true;
+  }, [pebbleData]);
+
+  // Subtle etched 12×12 major grid & 36×36 minor sub-grid lines
   const { majorLines, minorLines } = useMemo(() => {
     const majorPts: THREE.Vector3[] = [];
     const minorPts: THREE.Vector3[] = [];
@@ -78,8 +266,8 @@ function LunarBattlefieldBase() {
     for (let i = 0; i <= BOARD_SIZE * 3; i++) {
       const offset = -half + i * SUB_SIZE;
       const target = i % 3 === 0 ? majorPts : minorPts;
-      target.push(new THREE.Vector3(offset, 0.014, -half), new THREE.Vector3(offset, 0.014, half));
-      target.push(new THREE.Vector3(-half, 0.014, offset), new THREE.Vector3(half, 0.014, offset));
+      target.push(new THREE.Vector3(offset, 0.072, -half), new THREE.Vector3(offset, 0.072, half));
+      target.push(new THREE.Vector3(-half, 0.072, offset), new THREE.Vector3(half, 0.072, offset));
     }
 
     return {
@@ -88,85 +276,78 @@ function LunarBattlefieldBase() {
     };
   }, []);
 
-  // Subtle decorative crater rings embedded in the basalt surface
-  const craters: Array<{ x: number; z: number; r: number }> = [
-    { x: -7.2, z: -5.4, r: 1.5 },
-    { x: 6.4, z: -6.8, r: 1.8 },
-    { x: -1.1, z: 0.9, r: 1.25 },
-    { x: 7.8, z: 5.5, r: 1.65 },
-    { x: -8.1, z: 6.2, r: 1.4 },
-  ];
-
-  // Decorative perimeter obsidian monolith shards (strictly outside the playable 24x24 grid)
-  const rimShards: Array<{ pos: [number, number, number]; rot: [number, number, number]; scale: [number, number, number] }> = [
-    { pos: [-12.7, 0.55, -8.5], rot: [0.2, 0.5, -0.2], scale: [0.55, 1.5, 0.45] },
-    { pos: [-12.5, 0.4, -7.4], rot: [-0.15, 1.2, 0.25], scale: [0.4, 1.0, 0.35] },
-    { pos: [12.7, 0.65, 7.6], rot: [-0.2, -0.6, 0.18], scale: [0.6, 1.7, 0.48] },
-    { pos: [12.6, 0.42, -5.2], rot: [0.15, 0.9, -0.22], scale: [0.45, 1.2, 0.4] },
-    { pos: [-6.5, 0.45, -12.65], rot: [0.18, 0.4, 0.2], scale: [0.5, 1.25, 0.4] },
-    { pos: [5.2, 0.5, 12.65], rot: [-0.22, -0.5, -0.15], scale: [0.52, 1.35, 0.42] },
+  // Scenic perimeter sculpted Obsidian Crystal Monolith Clusters (outside playable 24×24 zone)
+  const obsidianClusters: Array<{ pos: [number, number, number]; rot: number; size: [number, number, number] }> = [
+    { pos: [-12.9, -0.04, -7.8], rot: 0.4, size: [1.9, 2.3, 1.7] },
+    { pos: [-13.0, -0.04, 6.4], rot: 1.8, size: [1.6, 1.85, 1.5] },
+    { pos: [12.9, -0.04, 7.2], rot: -0.7, size: [2.0, 2.45, 1.8] },
+    { pos: [12.85, -0.04, -6.5], rot: 2.3, size: [1.7, 1.95, 1.6] },
+    { pos: [-5.8, -0.04, -12.9], rot: 0.9, size: [2.1, 2.4, 1.8] },
+    { pos: [5.4, -0.04, 12.9], rot: -1.4, size: [2.0, 2.25, 1.7] },
   ];
 
   return (
     <group>
-      {/* Heavy Dark Industrial Tabletop Bezel */}
-      <mesh receiveShadow position={[0, -0.42, 0]}>
-        <boxGeometry args={[25.8, 0.78, 25.8]} />
-        <meshStandardMaterial color="#121317" roughness={0.86} metalness={0.35} />
+      {/* Heavy Dark Industrial Tabletop Plinth (sits below deepest -0.35 crater bowls) */}
+      <mesh receiveShadow position={[0, -0.92, 0]}>
+        <boxGeometry args={[28.4, 0.95, 28.4]} />
+        <meshStandardMaterial color="#17181d" roughness={0.85} metalness={0.3} />
       </mesh>
 
-      {/* Playable 24x24 Lunar Basalt Surface (Textured with FLUX.2 klein lunar regolith) */}
-      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
-        <planeGeometry args={[24.2, 24.2]} />
+      {/* Sculpted 3D Cratered Lunar Regolith Battlefield Surface */}
+      <mesh geometry={groundGeo} receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
         <meshStandardMaterial
           key={basaltTex ? 'basalt-tex' : 'basalt-flat'}
           map={basaltTex}
-          color={basaltTex ? '#a8a6a2' : '#343331'}
-          roughness={0.95}
-          metalness={0.08}
+          bumpMap={basaltTex}
+          bumpScale={0.14}
+          color={basaltTex ? '#d4cfc6' : '#6c6862'}
+          roughness={0.93}
+          metalness={0.04}
         />
       </mesh>
 
-      {/* Subtle Lunar Crater Depressions */}
-      {craters.map((c, idx) => (
-        <mesh key={idx} position={[c.x, 0.008, c.z]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[c.r * 0.62, c.r, 28]} />
-          <meshStandardMaterial color="#272624" roughness={0.98} transparent opacity={0.55} />
-        </mesh>
-      ))}
+      {/* Scattered 3D Basalt Pebbles & Crater Rubble (Single InstancedMesh) */}
+      <instancedMesh ref={pebblesRef} args={[undefined, undefined, pebbleData.length]} castShadow receiveShadow>
+        <dodecahedronGeometry args={[1, 0]} />
+        <meshStandardMaterial color="#58544f" roughness={0.95} metalness={0.06} />
+      </instancedMesh>
 
-      {/* Etched 12×12 Major Grid & 36×36 Sub-Grid Lines */}
+      {/* Etched 12×12 Major Grid & 36×36 Sub-Grid Lines (subtle chalk-white like proof!) */}
       <lineSegments geometry={majorLines}>
-        <lineBasicMaterial color="#9ca3af" transparent opacity={0.32} />
+        <lineBasicMaterial color="#e4e4e7" transparent opacity={0.28} />
       </lineSegments>
       <lineSegments geometry={minorLines}>
-        <lineBasicMaterial color="#71717a" transparent opacity={0.11} />
+        <lineBasicMaterial color="#d4d4d8" transparent opacity={0.09} />
       </lineSegments>
 
       {/* North (Black / RDL) & South (White / UN) Deployment Edge Trim Strips */}
-      <mesh position={[0, 0.02, -12.15]}>
+      <mesh position={[0, 0.04, -12.15]}>
         <boxGeometry args={[24.0, 0.05, 0.14]} />
-        <meshStandardMaterial color="#d97706" emissive="#d97706" emissiveIntensity={0.45} />
+        <meshStandardMaterial color="#d97706" emissive="#d97706" emissiveIntensity={0.6} />
       </mesh>
-      <mesh position={[0, 0.02, 12.15]}>
+      <mesh position={[0, 0.04, 12.15]}>
         <boxGeometry args={[24.0, 0.05, 0.14]} />
-        <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={0.45} />
+        <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={0.6} />
       </mesh>
 
-      {/* Perimeter Obsidian Monolith Shards */}
-      {rimShards.map((s, idx) => (
-        <mesh key={idx} castShadow receiveShadow position={s.pos} rotation={s.rot} scale={s.scale}>
-          <octahedronGeometry args={[0.7, 0]} />
-          <meshStandardMaterial color="#0d1017" roughness={0.16} metalness={0.85} />
-        </mesh>
+      {/* Sculpted Glossy Black Obsidian Crystal Clusters on Diorama Rim */}
+      {obsidianClusters.map((c, idx) => (
+        <PropErrorBoundary key={idx} fallback={null}>
+          <Suspense fallback={null}>
+            <SculptedTerrainProp slug="terrain-obsidian" targetSize={c.size} position={c.pos} rotationY={c.rot} />
+          </Suspense>
+        </PropErrorBoundary>
       ))}
     </group>
   );
 }
 
-/** Renders exact 36×36 sub-cell terrain geometry from official alley/crossroads layouts. Zero pointer handlers (Rule 25). */
+/**
+ * Renders exact 36×36 sub-cell terrain geometry using sculpted Hunyuan3D ruined concrete bunkers,
+ * battle-damaged rusted steel barricades, and weathered military cargo crates. Zero pointer handlers (Rule 25).
+ */
 function TerrainLayer({ terrain }: { terrain: TerrainPiece[] }) {
-  const concreteTex = useOptionalTexture('./art/concrete-bunker-tex.webp', 1, 1);
   const pieces = useMemo(() => {
     return terrain
       .filter((t) => !t.destroyed && t.subCells.length > 0)
@@ -185,7 +366,7 @@ function TerrainLayer({ terrain }: { terrain: TerrainPiece[] }) {
         const depth = (maxR - minR + 1) * SUB_SIZE;
         const cx = ((minC + maxC) / 2 - 17.5) * SUB_SIZE;
         const cz = ((minR + maxR) / 2 - 17.5) * SUB_SIZE;
-        const height = t.height >= 3 ? 1.85 : t.height === 2 ? 1.15 : 0.62;
+        const height = t.height >= 3 ? 2.15 : t.height === 2 ? 1.38 : 0.78;
         return { t, width, depth, height, cx, cz };
       });
   }, [terrain]);
@@ -194,43 +375,50 @@ function TerrainLayer({ terrain }: { terrain: TerrainPiece[] }) {
     <group>
       {pieces.map(({ t, width, depth, height, cx, cz }) => {
         const isContainer = t.isFragile || t.height === 1;
-        const isBuilding = t.type === 'building' || (t.height >= 3 && width > 1.2 && depth > 1.2);
-        const color = isContainer
-          ? '#6b4f35'
-          : isBuilding
-            ? '#3e4044'
-            : t.height >= 3
-              ? '#49423e'
-              : '#56555a';
+        const isWallLike = !isContainer && (Math.max(width, depth) / Math.max(0.2, Math.min(width, depth)) >= 1.75 || t.height === 2);
+
+        let slug: ModelSlug = 'terrain-bunker';
+        let rotY = 0;
+        let targetW = width * 0.96;
+        let targetD = depth * 0.96;
+
+        if (isContainer) {
+          slug = 'terrain-crate';
+          if (depth > width * 1.15) {
+            rotY = Math.PI / 2;
+            targetW = depth * 0.95;
+            targetD = width * 0.95;
+          }
+        } else if (isWallLike) {
+          slug = 'terrain-barricade';
+          // Barricade GLB is wide along X, thin along Z; rotate 90° for N-S walls
+          if (depth > width) {
+            rotY = Math.PI / 2;
+            targetW = depth * 0.96;
+            targetD = Math.max(0.48, width * 0.95);
+          } else {
+            targetW = width * 0.96;
+            targetD = Math.max(0.48, depth * 0.95);
+          }
+        } else {
+          slug = 'terrain-bunker';
+          // Slight deterministic 90° facing variety for square bunkers
+          const hash = t.id.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0);
+          rotY = (hash % 4) * (Math.PI / 2);
+        }
 
         return (
-          <group key={t.id} position={[cx, height / 2, cz]}>
-            <mesh castShadow receiveShadow>
-              <boxGeometry args={[width * 0.94, height, depth * 0.94]} />
-              <meshStandardMaterial
-                key={!isContainer && concreteTex ? 'bunker-tex' : 'bunker-flat'}
-                map={!isContainer ? concreteTex : null}
-                color={!isContainer && concreteTex ? '#989692' : color}
-                roughness={0.84}
-                metalness={isContainer ? 0.45 : 0.28}
-              />
-            </mesh>
-            {/* Roof / Top Ridge Accent */}
-            <mesh castShadow position={[0, height / 2 + 0.03, 0]}>
-              <boxGeometry args={[width * 0.84, 0.06, depth * 0.84]} />
-              <meshStandardMaterial
-                color={isContainer ? '#92400e' : t.height >= 3 ? '#27272a' : '#3f3f46'}
-                roughness={0.75}
-                metalness={0.4}
-              />
-            </mesh>
-            {/* Subtle Destructible Marker Strip on 1" Containers */}
-            {isContainer && (
-              <mesh position={[0, height / 2 + 0.065, 0]}>
-                <boxGeometry args={[width * 0.55, 0.02, 0.08]} />
-                <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={0.45} />
-              </mesh>
-            )}
+          <group key={t.id}>
+            <PropErrorBoundary fallback={null}>
+              <Suspense fallback={null}>
+                <SculptedTerrainProp
+                  slug={slug}
+                  targetSize={[targetW, height, targetD]}
+                  position={[cx, -0.02, cz]}
+                  rotationY={rotY}
+                />
+              </Suspense>
+            </PropErrorBoundary>
           </group>
         );
       })}
@@ -247,17 +435,17 @@ function ControlZonesLayer({ zones }: { zones: ControlZoneState[] }) {
         const avgRow = z.cells.reduce((a, c) => a + c.row, 0) / z.cells.length;
         const [x, , zCoord] = gridToWorld({ col: avgCol, row: avgRow });
         const color =
-          z.controller === 'black' ? '#f59e0b' : z.controller === 'white' ? '#38bdf8' : '#a1a1aa';
+          z.controller === 'black' ? '#f59e0b' : z.controller === 'white' ? '#38bdf8' : '#e4e4e7';
 
         return (
-          <group key={z.id} position={[x, 0.022, zCoord]}>
+          <group key={z.id} position={[x, 0.045, zCoord]}>
             <mesh rotation={[-Math.PI / 2, 0, 0]}>
-              <ringGeometry args={[1.65, 1.85, 4]} />
-              <meshBasicMaterial color={color} transparent opacity={z.controller ? 0.55 : 0.28} />
+              <ringGeometry args={[1.65, 1.88, 32]} />
+              <meshBasicMaterial color={color} transparent opacity={z.controller ? 0.65 : 0.34} />
             </mesh>
             <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]}>
-              <planeGeometry args={[3.9, 3.9]} />
-              <meshBasicMaterial color={color} transparent opacity={z.controller ? 0.1 : 0.04} />
+              <circleGeometry args={[1.65, 32]} />
+              <meshBasicMaterial color={color} transparent opacity={z.controller ? 0.14 : 0.05} />
             </mesh>
           </group>
         );
@@ -276,25 +464,25 @@ function ProjectilesLayer({ projectiles }: { projectiles: BoardProjectile[] }) {
         return (
           <group key={p.id} position={[x, 0, z]}>
             {p.isMine ? (
-              <group position={[0, 0.12, 0]}>
+              <group position={[0, 0.14, 0]}>
                 <mesh castShadow>
-                  <cylinderGeometry args={[0.26, 0.34, 0.14, 8]} />
+                  <cylinderGeometry args={[0.26, 0.34, 0.14, 12]} />
                   <meshStandardMaterial color="#27272a" roughness={0.6} metalness={0.6} />
                 </mesh>
                 <mesh position={[0, 0.09, 0]}>
                   <sphereGeometry args={[0.08, 10, 10]} />
-                  <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={2.0} />
+                  <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={2.2} />
                 </mesh>
               </group>
             ) : (
-              <group position={[0, 1.35, 0]}>
+              <group position={[0, 1.45, 0]}>
                 <mesh castShadow rotation={[0.45, 0, 0]}>
-                  <coneGeometry args={[0.14, 0.56, 8]} />
-                  <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.7} metalness={0.5} />
+                  <coneGeometry args={[0.14, 0.56, 10]} />
+                  <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.85} metalness={0.5} />
                 </mesh>
                 <mesh position={[0, -0.35, -0.15]}>
-                  <sphereGeometry args={[0.11, 8, 8]} />
-                  <meshBasicMaterial color="#fb923c" transparent opacity={0.85} />
+                  <sphereGeometry args={[0.12, 8, 8]} />
+                  <meshBasicMaterial color="#fb923c" transparent opacity={0.9} />
                 </mesh>
               </group>
             )}
@@ -305,7 +493,7 @@ function ProjectilesLayer({ projectiles }: { projectiles: BoardProjectile[] }) {
   );
 }
 
-/** KB Rule 34: Log-driven animated 3D Combat VFX (beams, explosions, impact flashes). */
+/** KB Rule 34: Log-driven animated 3D Combat VFX (muzzle flash, kinetic tracers, impact shockwaves). */
 function BattleVfxLayer({ log }: { log: GameLogEntry[] }) {
   const [burst, setBurst] = useState<{
     seq: number;
@@ -318,6 +506,7 @@ function BattleVfxLayer({ log }: { log: GameLogEntry[] }) {
   const lastSeqRef = useRef(log.length > 0 ? log[log.length - 1].seq : 0);
   const ringRef = useRef<THREE.Mesh>(null);
   const beamRef = useRef<THREE.Mesh>(null);
+  const muzzleRef = useRef<THREE.Mesh>(null);
 
   useEffect(() => {
     const latest = log[log.length - 1];
@@ -326,13 +515,17 @@ function BattleVfxLayer({ log }: { log: GameLogEntry[] }) {
       return;
     }
     lastSeqRef.current = latest.seq;
-    if ((latest.kind === 'attack' || latest.kind === 'projectile' || latest.kind === 'drone' || latest.kind === 'ew') && latest.fromPos && latest.toPos) {
+    if (
+      (latest.kind === 'attack' || latest.kind === 'projectile' || latest.kind === 'drone' || latest.kind === 'ew') &&
+      latest.fromPos &&
+      latest.toPos
+    ) {
       const f = gridToWorld(latest.fromPos);
       const t = gridToWorld(latest.toPos);
       setBurst({
         seq: latest.seq,
-        from: [f[0], 1.25, f[2]],
-        to: [t[0], 1.25, t[2]],
+        from: [f[0], 1.4, f[2]],
+        to: [t[0], 1.32, t[2]],
         weaponKind: latest.weaponKind ?? 'rifle',
         penetrated: Boolean(latest.penetrated),
         startedAt: performance.now(),
@@ -343,20 +536,26 @@ function BattleVfxLayer({ log }: { log: GameLogEntry[] }) {
   useFrame(() => {
     if (!burst) return;
     const elapsed = (performance.now() - burst.startedAt) / 1000;
-    if (elapsed > 0.85) {
+    if (elapsed > 0.9) {
       setBurst(null);
       return;
     }
-    const p = elapsed / 0.85;
+    const p = elapsed / 0.9;
     if (ringRef.current) {
-      const s = 0.4 + p * (burst.penetrated ? 2.8 : 1.6);
+      const s = 0.45 + p * (burst.penetrated ? 3.2 : 1.85);
       ringRef.current.scale.set(s, s, s);
       const mat = ringRef.current.material as THREE.MeshBasicMaterial;
       mat.opacity = Math.max(0, 1 - p);
     }
     if (beamRef.current) {
       const mat = beamRef.current.material as THREE.MeshBasicMaterial;
-      mat.opacity = Math.max(0, 1 - p * 1.35);
+      mat.opacity = Math.max(0, 1 - p * 1.25);
+    }
+    if (muzzleRef.current) {
+      const ms = Math.max(0.01, (1 - p * 2.2) * 1.35);
+      muzzleRef.current.scale.setScalar(ms);
+      const mat = muzzleRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.max(0, 1 - p * 2.1);
     }
   });
 
@@ -378,22 +577,37 @@ function BattleVfxLayer({ log }: { log: GameLogEntry[] }) {
         ? '#f97316'
         : burst.weaponKind === 'melee'
           ? '#fde047'
-          : '#fbbf24';
+          : '#fed7aa';
 
   return (
     <group>
+      {/* Muzzle Flash Core */}
+      <mesh ref={muzzleRef} position={startV}>
+        <sphereGeometry args={[0.32, 12, 12]} />
+        <meshBasicMaterial color="#fef08a" transparent opacity={0.95} fog={false} />
+      </mesh>
+      <pointLight position={startV} intensity={3.2} distance={6} color="#fb923c" />
+
       {/* Kinetic Beam / Tracer */}
       <mesh ref={beamRef} position={midV} quaternion={quat}>
-        <cylinderGeometry args={[burst.weaponKind === 'railgun' ? 0.09 : 0.045, burst.weaponKind === 'railgun' ? 0.09 : 0.045, len, 8]} />
+        <cylinderGeometry
+          args={[
+            burst.weaponKind === 'railgun' ? 0.1 : 0.055,
+            burst.weaponKind === 'railgun' ? 0.1 : 0.055,
+            len,
+            8,
+          ]}
+        />
         <meshBasicMaterial color={beamColor} transparent opacity={0.95} fog={false} />
       </mesh>
+
       {/* Impact / Explosion Shockwave Ring */}
-      <mesh ref={ringRef} position={[burst.to[0], 0.9, burst.to[2]]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.45, 0.72, 24]} />
+      <mesh ref={ringRef} position={[burst.to[0], 0.95, burst.to[2]]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.45, 0.78, 28]} />
         <meshBasicMaterial
           color={burst.penetrated ? '#ef4444' : burst.weaponKind === 'ew' ? '#22d3ee' : '#f59e0b'}
           transparent
-          opacity={0.9}
+          opacity={0.95}
           side={THREE.DoubleSide}
           fog={false}
         />
@@ -408,14 +622,14 @@ function TacticalLaser({ from, to }: { from: GridPos; to: GridPos }) {
     const [x1, , z1] = gridToWorld(from);
     const [x2, , z2] = gridToWorld(to);
     return new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(x1, 1.25, z1),
-      new THREE.Vector3(x2, 1.25, z2),
+      new THREE.Vector3(x1, 1.4, z1),
+      new THREE.Vector3(x2, 1.4, z2),
     ]);
   }, [from, to]);
 
   return (
     <lineSegments geometry={geo}>
-      <lineBasicMaterial color="#ef4444" transparent opacity={0.9} />
+      <lineBasicMaterial color="#ef4444" transparent opacity={0.92} />
     </lineSegments>
   );
 }
@@ -491,9 +705,9 @@ export function TabletopBoard({
   }, [hoveredTile, unitByGridKey, attackTargetIds]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-zinc-950">
+    <div className="relative h-full w-full overflow-hidden bg-[#13151a]">
       {/* Compact Camera / Controls Hint Pill */}
-      <div className="pointer-events-none absolute bottom-2.5 left-3 z-10 hidden sm:flex items-center gap-2 rounded-lg border border-zinc-800/80 bg-zinc-950/80 px-2.5 py-1 text-[10px] text-zinc-400 backdrop-blur">
+      <div className="pointer-events-none absolute bottom-2.5 left-3 z-10 hidden sm:flex items-center gap-2 rounded-lg border border-zinc-800/80 bg-zinc-950/80 px-2.5 py-1 text-[10px] text-zinc-300 backdrop-blur">
         <span>Click tile to pick</span>
         <span>•</span>
         <span>Right-drag: Rotate</span>
@@ -503,34 +717,40 @@ export function TabletopBoard({
         <span>Wheel: Zoom</span>
       </div>
 
-      <Canvas shadows camera={{ position: [0, 17.5, 18.5], fov: 40 }} dpr={[1, 2]}>
-        <color attach="background" args={['#090a0e']} />
-        <fog attach="fog" args={['#090a0e', 28, 56]} />
+      <Canvas
+        shadows
+        camera={{ position: [0, 17.4, 20.6], fov: 38 }}
+        dpr={[1, 2]}
+        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.16 }}
+      >
+        <color attach="background" args={['#14161c']} />
+        <fog attach="fog" args={['#181a21', 30, 62]} />
 
-        {/* Offline Procedural PMREM Environment for Metallic PBR Armor (KB Gotcha) */}
-        <Environment resolution={128} frames={1} environmentIntensity={0.42}>
-          <Lightformer intensity={2.2} color="#fff4dc" position={[-12, 14, 10]} scale={[14, 8, 1]} />
-          <Lightformer intensity={1.3} color="#60a5fa" position={[12, 10, -14]} scale={[14, 8, 1]} />
-          <Lightformer intensity={0.5} color="#3f3f46" position={[0, -8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[24, 24, 1]} />
+        {/* Offline Procedural PMREM Environment for Painted Metallic & Ceramic Armor */}
+        <Environment resolution={128} frames={1} environmentIntensity={0.62}>
+          <Lightformer intensity={2.8} color="#fff7e6" position={[-14, 14, 10]} scale={[16, 10, 1]} />
+          <Lightformer intensity={1.5} color="#93c5fd" position={[14, 10, -14]} scale={[14, 10, 1]} />
+          <Lightformer intensity={0.75} color="#a8a29e" position={[0, -8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[26, 26, 1]} />
         </Environment>
 
-        {/* Harsh Low-Angle Lunar Rim Lighting */}
-        <ambientLight intensity={0.26} color="#94a3b8" />
+        {/* Sunlit High-Contrast Lunar Diorama Lighting (matches proof_gritty_diorama!) */}
+        <hemisphereLight args={['#dce4f0', '#3f3a34', 0.72]} />
         <directionalLight
-          position={[-14, 18, 11]}
-          intensity={2.45}
-          color="#fff3db"
+          position={[-16, 14.5, 11]}
+          intensity={3.15}
+          color="#fff3da"
           castShadow
           shadow-mapSize={[2048, 2048]}
           shadow-camera-near={2}
-          shadow-camera-far={55}
-          shadow-camera-left={-15}
-          shadow-camera-right={15}
-          shadow-camera-top={15}
-          shadow-camera-bottom={-15}
+          shadow-camera-far={58}
+          shadow-camera-left={-16}
+          shadow-camera-right={16}
+          shadow-camera-top={16}
+          shadow-camera-bottom={-16}
           shadow-bias={-0.0004}
         />
-        <directionalLight position={[14, 10, -16]} intensity={0.85} color="#60a5fa" />
+        {/* Crisp Lunar Back-Rim Key Separation */}
+        <directionalLight position={[15, 9, -15]} intensity={1.15} color="#93c5fd" />
 
         <LunarBattlefieldBase />
         <ControlZonesLayer zones={state.controlZones} />
@@ -545,7 +765,9 @@ export function TabletopBoard({
             const isProjTile = Boolean(projectileRangeTiles?.has(k));
             const occ = unitByGridKey.get(k);
             const isTarget = Boolean(occ && attackTargetIds.has(occ.id));
-            const isSelectedTile = Boolean(selectedUnit && selectedUnit.pos.col === pos.col && selectedUnit.pos.row === pos.row);
+            const isSelectedTile = Boolean(
+              selectedUnit && selectedUnit.pos.col === pos.col && selectedUnit.pos.row === pos.row
+            );
             const isHovered = Boolean(hoveredTile && hoveredTile.col === pos.col && hoveredTile.row === pos.row);
             const inArc =
               showOverlays &&
@@ -558,31 +780,31 @@ export function TabletopBoard({
 
             if (isTarget) {
               fillColor = '#ef4444';
-              opacity = isHovered ? 0.55 : 0.36;
+              opacity = isHovered ? 0.52 : 0.34;
             } else if (isProjTile) {
               fillColor = '#f97316';
-              opacity = isHovered ? 0.52 : 0.22;
+              opacity = isHovered ? 0.5 : 0.22;
             } else if (reach) {
               fillColor = reach.triggersCrushTerrainId ? '#f97316' : '#38bdf8';
-              opacity = isHovered ? 0.5 : 0.28;
+              opacity = isHovered ? 0.48 : 0.26;
             } else if (gmMoveMode && isHovered) {
               fillColor = '#a855f7';
-              opacity = 0.45;
+              opacity = 0.44;
             } else if (isSelectedTile) {
               fillColor = '#fbbf24';
-              opacity = 0.26;
+              opacity = 0.24;
             } else if (isHovered) {
               fillColor = '#e4e4e7';
               opacity = 0.16;
             } else if (inArc) {
               fillColor = selectedUnit.side === 'black' ? '#f59e0b' : '#38bdf8';
-              opacity = 0.06;
+              opacity = 0.055;
             }
 
             return (
               <mesh
                 key={k}
-                position={[x, 0.032, z]}
+                position={[x, 0.082, z]}
                 rotation={[-Math.PI / 2, 0, 0]}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -651,7 +873,7 @@ export function TabletopBoard({
           <TacticalLaser from={selectedUnit.pos} to={hoveredEnemyUnit.pos} />
         )}
 
-        <ContactShadows position={[0, 0.01, 0]} opacity={0.45} scale={28} blur={1.8} far={4} />
+        <ContactShadows position={[0, 0.02, 0]} opacity={0.48} scale={28} blur={1.6} far={4} />
 
         {/* KB Rules 27 & 36: Right rotates, Middle pans, Left picks (2-button fallback), Touch 1-finger pan / 2-finger zoom+rotate */}
         <OrbitControls
@@ -659,10 +881,10 @@ export function TabletopBoard({
           makeDefault
           enableDamping
           dampingFactor={0.08}
-          minDistance={8}
-          maxDistance={36}
-          minPolarAngle={0.25}
-          maxPolarAngle={Math.PI / 2.2}
+          minDistance={6.5}
+          maxDistance={34}
+          minPolarAngle={0.28}
+          maxPolarAngle={Math.PI / 2.25}
           mouseButtons={{
             LEFT: hasMiddleBtn ? undefined : THREE.MOUSE.PAN,
             MIDDLE: THREE.MOUSE.PAN,

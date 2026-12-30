@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import { CheckCircle2, Play, Plus, Save, Trash2, AlertTriangle } from 'lucide-react';
+import { audio } from '../audio/audio';
 import {
   ALL_PART_SLOTS,
   buildMechFromBlueprint,
@@ -97,12 +98,14 @@ export function SquadBuilder({ onDeploySquad }: SquadBuilderProps) {
   }, [activeBp, squad.faction]);
 
   const switchFaction = (nextFaction: 'RDL' | 'UN') => {
+    void audio.playSfx('ui-click');
     const template = STARTER_SQUADS.find((s) => s.faction === nextFaction)!;
     setSquad(JSON.parse(JSON.stringify(template)));
     setSelectedMechIdx(0);
   };
 
   const updateActiveMech = (patch: Partial<MechBlueprint>) => {
+    void audio.playSfx('stance');
     const nextMechs = squad.mechs.map((m, idx) => {
       if (idx !== safeMechIdx) return m;
       const updated = { ...m, ...patch };
@@ -438,22 +441,22 @@ export function SquadBuilder({ onDeploySquad }: SquadBuilderProps) {
             </div>
           )}
 
-          <Canvas shadows camera={{ position: [2.4, 2.2, 3.3], fov: 36 }} dpr={[1, 2]}>
-            <color attach="background" args={['#0b0c10']} />
-            <Environment resolution={128} frames={1} environmentIntensity={0.5}>
-              <Lightformer intensity={2.4} color="#fff4dc" position={[-5, 6, 4]} scale={[6, 4, 1]} />
-              <Lightformer intensity={1.4} color="#60a5fa" position={[5, 4, -5]} scale={[6, 4, 1]} />
+          <Canvas shadows camera={{ position: [2.7, 2.35, 4.1], fov: 36 }} dpr={[1, 2]}>
+            <color attach="background" args={['#14161c']} />
+            <Environment resolution={128} frames={1} environmentIntensity={0.65}>
+              <Lightformer intensity={2.8} color="#fff7e6" position={[-5, 6, 4]} scale={[6, 4, 1]} />
+              <Lightformer intensity={1.6} color="#93c5fd" position={[5, 4, -5]} scale={[6, 4, 1]} />
             </Environment>
-            <ambientLight intensity={0.3} />
-            <directionalLight position={[-4, 7, 4]} intensity={2.3} color="#fff3dc" castShadow />
-            <directionalLight position={[4, 3, -5]} intensity={1.0} color="#60a5fa" />
+            <hemisphereLight args={['#dce4f0', '#3f3a34', 0.72]} />
+            <directionalLight position={[-4, 7, 4]} intensity={3.1} color="#fff3da" castShadow />
+            <directionalLight position={[4, 3, -5]} intensity={1.2} color="#93c5fd" />
             <mesh receiveShadow position={[0, -0.06, 0]}>
               <cylinderGeometry args={[1.65, 1.8, 0.12, 32]} />
-              <meshStandardMaterial color="#1f2025" roughness={0.85} metalness={0.4} />
+              <meshStandardMaterial color="#27282e" roughness={0.85} metalness={0.35} />
             </mesh>
             {previewMech && <MechMiniature mech={previewMech} position={[0, 0, 0]} />}
             <ContactShadows position={[0, 0.01, 0]} opacity={0.5} scale={6} blur={1.8} />
-            <OrbitControls autoRotate autoRotateSpeed={1.2} enablePan={false} target={[0, 1.0, 0]} />
+            <OrbitControls autoRotate autoRotateSpeed={1.2} enablePan={false} target={[0, 1.15, 0]} />
           </Canvas>
         </div>
 

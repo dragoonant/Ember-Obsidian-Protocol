@@ -1241,7 +1241,7 @@
         "actions": [
           {
             "id": "099_A",
-            "name": "奔跑",
+            "name": "Sprint",
             "type": "Moving",
             "speed": "s",
             "range": 4,

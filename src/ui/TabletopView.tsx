@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { chooseAiAction, choosePlanningTimings } from '../ai/decider';
+import { audio } from '../audio/audio';
 import {
   ALL_PART_SLOTS,
   getMechAttackActions,
@@ -166,6 +167,8 @@ export function TabletopView({
     const newEntries = next.log.filter((e) => e.seq > prevSeq);
     if (onAudioEvent && newEntries.length > 0) {
       onAudioEvent(newEntries[newEntries.length - 1]);
+    } else if (recordHistory) {
+      void audio.playSfx('ui-click');
     }
 
     if (onExternalStateChange) {
@@ -227,6 +230,7 @@ export function TabletopView({
 
   const handleUndo = () => {
     if (history.length === 0 || externalState) return;
+    void audio.playSfx('ui-click');
     const prev = history[history.length - 1];
     const nextHistory = history.slice(0, -1);
     setInternalState(prev);
@@ -235,6 +239,7 @@ export function TabletopView({
   };
 
   const startFreshMatch = (scenarioId: 'alley' | 'crossroads') => {
+    void audio.playSfx('ui-click');
     clearSavedMatch();
     const fresh = createStarterMatch(scenarioId, Date.now() % 100000, newMode, newDiff);
     setInternalState(fresh);
@@ -349,6 +354,7 @@ export function TabletopView({
 
   const handleTileClick = (pos: GridPos) => {
     if (isAiTurn) return;
+    void audio.wake();
     const k = gridKey(pos);
     const occupant = state.units.find((u) => !u.destroyed && u.pos.col === pos.col && u.pos.row === pos.row);
 

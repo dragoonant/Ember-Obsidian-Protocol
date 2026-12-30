@@ -1,7 +1,7 @@
 /**
  * EMBER: Obsidian Protocol — Adaptive Music Director & Multi-Take SFX Engine
  * Implements KB Rules 9 & 35 + gundam-forge seamless equal-power crossfade music looping
- * + Mallet M12 iOS Safari AudioContext unlock.
+ * + Mallet M12 iOS Safari AudioContext unlock (never constructs AudioContext before user gesture).
  */
 
 export type MusicTrackId = 'briefing' | 'battle' | 'victory';
@@ -39,26 +39,35 @@ export const SFX_MANIFEST: Array<{ kind: SfxKind; label: string; takes: string[]
   { kind: 'ui-click', label: 'Tactical Console Click', takes: ['./audio/sfx/ui-click-1.mp3', './audio/sfx/ui-click-2.mp3'] },
 ];
 
-const AUDIO_PREFS_KEY = 'eop-audio-prefs';
+const AUDIO_PREFS_KEY = 'eop-audio-prefs-v2';
 
-interface AudioPrefs {
+export interface AudioPrefs {
   muted: boolean;
   musicVolume: number;
   sfxVolume: number;
 }
 
+export interface AudioStatusSnapshot {
+  unlocked: boolean;
+  muted: boolean;
+  musicVolume: number;
+  sfxVolume: number;
+  currentTrack: MusicTrackId | null;
+  desiredTrack: MusicTrackId | null;
+}
+
 function loadPrefs(): AudioPrefs {
   try {
     const raw = localStorage.getItem(AUDIO_PREFS_KEY);
-    if (!raw) return { muted: false, musicVolume: 0.42, sfxVolume: 0.72 };
+    if (!raw) return { muted: false, musicVolume: 0.72, sfxVolume: 0.92 };
     const p = JSON.parse(raw);
     return {
       muted: Boolean(p.muted),
-      musicVolume: typeof p.musicVolume === 'number' ? p.musicVolume : 0.42,
-      sfxVolume: typeof p.sfxVolume === 'number' ? p.sfxVolume : 0.72,
+      musicVolume: typeof p.musicVolume === 'number' ? p.musicVolume : 0.72,
+      sfxVolume: typeof p.sfxVolume === 'number' ? p.sfxVolume : 0.92,
     };
   } catch {
-    return { muted: false, musicVolume: 0.42, sfxVolume: 0.72 };
+    return { muted: false, musicVolume: 0.72, sfxVolume: 0.92 };
   }
 }
 
@@ -96,7 +105,6 @@ function buildSeamlessLoopBuffer(ctx: AudioContext, buf: AudioBuffer): AudioBuff
     for (let i = 0; i < outLen; i++) {
       dst[i] = src[start + i];
     }
-    // Equal-power crossfade tail into head
     for (let i = 0; i < xfade; i++) {
       const t = i / xfade;
       const fadeIn = Math.sin(t * Math.PI * 0.5);
@@ -112,29 +120,58 @@ class EmberAudioManager {
   private musicGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private bufferCache = new Map<string, AudioBuffer>();
+  private rawCache = new Map<string, ArrayBuffer>();
   private currentMusicSource: AudioBufferSourceNode | null = null;
   private currentMusicId: MusicTrackId | null = null;
+  private loadingMusicId: MusicTrackId | null = null;
   private desiredMusicId: MusicTrackId | null = null;
   private musicLoadToken = 0;
   private lastTakeIndex = new Map<SfxKind, number>();
   private prefs: AudioPrefs = loadPrefs();
-  private unlocked = false;
+  private listeners = new Set<() => void>();
 
   constructor() {
     if (typeof window !== 'undefined') {
       const unlock = () => {
         void this.wake();
       };
-      window.addEventListener('pointerup', unlock, { passive: true });
-      window.addEventListener('touchend', unlock, { passive: true });
-      window.addEventListener('click', unlock, { passive: true });
+      // Capture phase ensures stopPropagation() on overlays/canvas never blocks audio unlock!
+      window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
+      window.addEventListener('pointerup', unlock, { capture: true, passive: true });
+      window.addEventListener('touchend', unlock, { capture: true, passive: true });
+      window.addEventListener('click', unlock, { capture: true, passive: true });
+      window.addEventListener('keydown', unlock, { capture: true, passive: true });
     }
+  }
+
+  public subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emit(): void {
+    for (const fn of this.listeners) fn();
+  }
+
+  public getStatus(): AudioStatusSnapshot {
+    return {
+      unlocked: Boolean(this.ctx && this.ctx.state === 'running'),
+      muted: this.prefs.muted,
+      musicVolume: this.prefs.musicVolume,
+      sfxVolume: this.prefs.sfxVolume,
+      currentTrack: this.currentMusicId,
+      desiredTrack: this.desiredMusicId,
+    };
   }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
       this.musicGain = this.ctx.createGain();
@@ -147,27 +184,42 @@ class EmberAudioManager {
   }
 
   private applyVolumes(): void {
-    if (this.musicGain) {
-      this.musicGain.gain.value = this.prefs.muted ? 0 : this.prefs.musicVolume;
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setValueAtTime(
+        this.prefs.muted ? 0 : this.prefs.musicVolume,
+        this.ctx.currentTime
+      );
     }
-    if (this.sfxGain) {
-      this.sfxGain.gain.value = this.prefs.muted ? 0 : this.prefs.sfxVolume;
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setValueAtTime(
+        this.prefs.muted ? 0 : this.prefs.sfxVolume,
+        this.ctx.currentTime
+      );
     }
   }
 
+  /**
+   * Call inside any user gesture (also hooked globally in capture phase).
+   * Always resumes AudioContext and guarantees desiredMusicId starts if not yet playing!
+   */
   public async wake(): Promise<void> {
     const ctx = this.ensureContext();
     if (!ctx) return;
-    if (ctx.state === 'suspended') {
+    if (ctx.state !== 'running') {
       try {
         await ctx.resume();
       } catch {
         return;
       }
     }
-    if (!this.unlocked && ctx.state === 'running') {
-      this.unlocked = true;
-      if (this.desiredMusicId && this.desiredMusicId !== this.currentMusicId) {
+    if (ctx.state === 'running') {
+      this.applyVolumes();
+      this.emit();
+      if (
+        this.desiredMusicId &&
+        this.currentMusicId !== this.desiredMusicId &&
+        this.loadingMusicId !== this.desiredMusicId
+      ) {
         void this.playMusic(this.desiredMusicId);
       }
     }
@@ -181,18 +233,37 @@ class EmberAudioManager {
     this.prefs.muted = muted;
     savePrefs(this.prefs);
     this.applyVolumes();
+    if (!muted) void this.wake();
+    this.emit();
   }
 
   public setMusicVolume(v: number): void {
     this.prefs.musicVolume = Math.max(0, Math.min(1, v));
     savePrefs(this.prefs);
     this.applyVolumes();
+    this.emit();
   }
 
   public setSfxVolume(v: number): void {
     this.prefs.sfxVolume = Math.max(0, Math.min(1, v));
     savePrefs(this.prefs);
     this.applyVolumes();
+    this.emit();
+  }
+
+  /** Pre-fetches raw MP3 bytes into memory without touching AudioContext yet. */
+  private async prefetchRaw(url: string): Promise<ArrayBuffer | null> {
+    const existing = this.rawCache.get(url);
+    if (existing) return existing.slice(0);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const arr = await res.arrayBuffer();
+      this.rawCache.set(url, arr);
+      return arr.slice(0);
+    } catch {
+      return null;
+    }
   }
 
   private async fetchBuffer(url: string, seamlessLoop = false): Promise<AudioBuffer | null> {
@@ -201,9 +272,8 @@ class EmberAudioManager {
     const ctx = this.ensureContext();
     if (!ctx) return null;
     try {
-      const res = await fetch(url);
-      if (!res.ok) return null;
-      const arr = await res.arrayBuffer();
+      const arr = await this.prefetchRaw(url);
+      if (!arr) return null;
       const decoded = await ctx.decodeAudioData(arr);
       const finalBuf = seamlessLoop ? buildSeamlessLoopBuffer(ctx, decoded) : decoded;
       this.bufferCache.set(cacheKey, finalBuf);
@@ -215,6 +285,8 @@ class EmberAudioManager {
 
   public stopMusic(): void {
     this.musicLoadToken++;
+    this.loadingMusicId = null;
+    this.desiredMusicId = null;
     if (this.currentMusicSource) {
       try {
         this.currentMusicSource.stop();
@@ -225,21 +297,42 @@ class EmberAudioManager {
       this.currentMusicSource = null;
     }
     this.currentMusicId = null;
+    this.emit();
   }
 
   public async playMusic(trackId: MusicTrackId): Promise<void> {
     this.desiredMusicId = trackId;
-    if (this.currentMusicId === trackId && this.currentMusicSource) return;
-
-    const ctx = this.ensureContext();
-    if (!ctx || ctx.state !== 'running') return;
-
     const meta = MUSIC_MANIFEST.find((m) => m.id === trackId);
     if (!meta) return;
 
+    // Pre-fetch bytes right away so playback is instant the moment AudioContext unlocks
+    void this.prefetchRaw(meta.url);
+
+    if (this.currentMusicId === trackId && this.currentMusicSource) return;
+
+    // Never instantiate AudioContext before a user gesture has created it via wake()
+    if (!this.ctx) {
+      this.emit();
+      return;
+    }
+    if (this.ctx.state !== 'running') {
+      try {
+        await this.ctx.resume();
+      } catch {
+        this.emit();
+        return;
+      }
+      if ((this.ctx.state as AudioContextState) !== 'running') {
+        this.emit();
+        return;
+      }
+    }
+
     const token = ++this.musicLoadToken;
+    this.loadingMusicId = trackId;
     const buf = await this.fetchBuffer(meta.url, meta.loop);
-    if (!buf || token !== this.musicLoadToken) return;
+    if (this.loadingMusicId === trackId) this.loadingMusicId = null;
+    if (!buf || token !== this.musicLoadToken || !this.ctx || !this.musicGain) return;
 
     if (this.currentMusicSource) {
       try {
@@ -250,13 +343,15 @@ class EmberAudioManager {
       this.currentMusicSource.disconnect();
     }
 
-    const src = ctx.createBufferSource();
+    const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.loop = meta.loop;
-    src.connect(this.musicGain!);
+    src.connect(this.musicGain);
     src.start(0);
     this.currentMusicSource = src;
     this.currentMusicId = trackId;
+    this.applyVolumes();
+    this.emit();
   }
 
   /** KB Rule 35: Never repeat the same SFX take twice in a row. */
@@ -264,10 +359,10 @@ class EmberAudioManager {
     if (this.prefs.muted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
-    if (ctx.state === 'suspended') {
+    if (ctx.state !== 'running') {
       await ctx.resume().catch(() => {});
     }
-    if (ctx.state !== 'running') return;
+    if ((ctx.state as AudioContextState) !== 'running') return;
 
     let url = explicitUrl;
     if (!url) {
@@ -283,10 +378,10 @@ class EmberAudioManager {
     }
 
     const buf = await this.fetchBuffer(url, false);
-    if (!buf) return;
+    if (!buf || !this.sfxGain) return;
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(this.sfxGain!);
+    src.connect(this.sfxGain);
     src.start(0);
   }
 }

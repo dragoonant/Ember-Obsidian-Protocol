@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { BarChart3, Crosshair, Dices, Radio, ShieldAlert, Swords } from 'lucide-react';
+import { audio } from '../audio/audio';
 import {
   ALL_PART_SLOTS,
   buildMechFromBlueprint,
@@ -122,6 +123,17 @@ export function CombatSandbox() {
       defenderFocusIndices: defenderAutoFocus ? 'auto' : undefined,
     });
     setLastResult(res);
+    const actName = chosenAction.action.name.toLowerCase();
+    const sfxKind =
+      attackKind === 'melee'
+        ? 'melee'
+        : actName.includes('railgun') || actName.includes('sniper')
+          ? 'railgun'
+          : 'rifle';
+    void audio.playSfx(sfxKind);
+    window.setTimeout(() => {
+      void audio.playSfx(res.offsets.penetration ? 'penetration' : 'armor-block');
+    }, 240);
     if (autoCommitDamage) {
       setAttacker(res.updatedAttacker);
       setDefender(res.updatedDefender);
@@ -130,11 +142,13 @@ export function CombatSandbox() {
 
   const handleCommitResult = () => {
     if (!lastResult) return;
+    void audio.playSfx('ui-click');
     setAttacker(lastResult.updatedAttacker);
     setDefender(lastResult.updatedDefender);
   };
 
   const handleRollEW = () => {
+    void audio.playSfx('ew-jam');
     const res = resolveEWCounterRoll({
       initiator: attacker,
       responder: defender,

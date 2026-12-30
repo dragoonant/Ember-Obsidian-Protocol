@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, BookOpen, CheckCircle2, GraduationCap, RotateCcw, Shield } from 'lucide-react';
+import { audio } from '../audio/audio';
 import {
   DOJO_LESSONS,
   loadDojoProgress,
@@ -48,13 +49,18 @@ const ANATOMY_CARDS = [
   },
 ];
 
-export function TutorialDojo() {
+export function TutorialDojo({
+  onAudioEvent,
+}: {
+  onAudioEvent?: (entry: GameState['log'][number]) => void;
+}) {
   const [completed, setCompleted] = useState<string[]>(() => loadDojoProgress());
   const [activeLesson, setActiveLesson] = useState<DojoLesson>(DOJO_LESSONS[0]);
   const [scenarioState, setScenarioState] = useState<GameState | null>(null);
   const [lessonCleared, setLessonCleared] = useState(false);
 
   const openLesson = (lesson: DojoLesson) => {
+    void audio.playSfx('ui-click');
     setActiveLesson(lesson);
     setLessonCleared(completed.includes(lesson.id));
     if (lesson.kind === 'scenario' && lesson.buildState) {
@@ -65,6 +71,7 @@ export function TutorialDojo() {
   };
 
   const handleCompleteLesson = (id: string) => {
+    void audio.playSfx('stance');
     const next = markDojoLessonComplete(id);
     setCompleted(next);
     setLessonCleared(true);
@@ -226,6 +233,7 @@ export function TutorialDojo() {
             <TabletopView
               externalState={scenarioState}
               onExternalStateChange={handleScenarioUpdate}
+              onAudioEvent={onAudioEvent}
               disableAutosave
             />
           )}

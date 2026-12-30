@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Dices, Flame, GraduationCap, Grid3x3, Home, Volume2, VolumeX, Wrench } from 'lucide-react';
-import { audio } from './audio/audio';
+import { audio, type AudioStatusSnapshot } from './audio/audio';
 import { clearSavedMatch, type GameLogEntry, type GameMode } from './engine/game';
 import type { StarterSquad } from './engine/types';
 import { RELEASE } from './release';
+import { preloadAllModels } from './scene/models';
 import { CombatSandbox } from './ui/CombatSandbox';
 import { SquadBuilder } from './ui/SquadBuilder';
 import { TabletopView } from './ui/TabletopView';
@@ -17,11 +18,22 @@ export function App() {
   const [tabletopInitMode, setTabletopInitMode] = useState<GameMode>('vs-ai-rdl');
   const [freshNonce, setFreshNonce] = useState(0);
   const [pendingSquad, setPendingSquad] = useState<StarterSquad | null>(null);
-  const [muted, setMuted] = useState<boolean>(() => audio.getPrefs().muted);
+  const [audioStatus, setAudioStatus] = useState<AudioStatusSnapshot>(() => audio.getStatus());
+  const [audioDrawerOpen, setAudioDrawerOpen] = useState(false);
+
+  // Preload all sculpted 3D GLB miniatures & terrain at startup (KB Rule 26)
+  useEffect(() => {
+    preloadAllModels();
+  }, []);
+
+  // Subscribe to live audio state (unlocked / muted / playing track)
+  useEffect(() => {
+    return audio.subscribe(() => setAudioStatus(audio.getStatus()));
+  }, []);
 
   // Adaptive Music Director driven by active screen
   useEffect(() => {
-    if (mode === 'tabletop') {
+    if (mode === 'tabletop' || mode === 'dojo') {
       void audio.playMusic('battle');
     } else {
       void audio.playMusic('briefing');
@@ -29,10 +41,8 @@ export function App() {
   }, [mode]);
 
   const handleToggleMute = () => {
-    const next = !muted;
-    setMuted(next);
-    audio.setMuted(next);
-    if (!next) void audio.wake();
+    void audio.wake();
+    audio.setMuted(!audioStatus.muted);
   };
 
   const handleAudioEvent = (entry: GameLogEntry) => {
@@ -47,7 +57,7 @@ export function App() {
       else void audio.playSfx('rifle');
       window.setTimeout(() => {
         void audio.playSfx(entry.penetrated ? 'penetration' : 'armor-block');
-      }, 260);
+      }, 240);
     } else if (entry.kind === 'projectile') {
       void audio.playSfx(entry.weaponKind === 'explosion' ? 'explosion' : 'missile');
     } else if (entry.kind === 'ew') {
@@ -88,6 +98,7 @@ export function App() {
   };
 
   const handleDeployCustomSquad = (squad: StarterSquad) => {
+    void audio.wake();
     void audio.playSfx('ui-click');
     setPendingSquad(squad);
     setFreshNonce(0);
@@ -95,7 +106,13 @@ export function App() {
   };
 
   if (mode === 'title') {
-    return <TitleScreen onSelect={handleTitleSelect} />;
+    return (
+      <TitleScreen
+        onSelect={handleTitleSelect}
+        audioStatus={audioStatus}
+        onToggleMute={handleToggleMute}
+      />
+    );
   }
 
   return (
@@ -106,6 +123,7 @@ export function App() {
           <div className="flex items-center gap-2.5">
             <button
               onClick={() => {
+                void audio.wake();
                 void audio.playSfx('ui-click');
                 setMode('title');
               }}
@@ -129,10 +147,11 @@ export function App() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="relative flex flex-wrap items-center gap-1.5">
             <nav className="flex flex-wrap items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 p-1">
               <button
                 onClick={() => {
+                  void audio.wake();
                   void audio.playSfx('ui-click');
                   setMode('title');
                 }}
@@ -151,6 +170,7 @@ export function App() {
                   <button
                     key={tab.id}
                     onClick={() => {
+                      void audio.wake();
                       void audio.playSfx('ui-click');
                       setMode(tab.id);
                     }}
@@ -167,12 +187,82 @@ export function App() {
             </nav>
 
             <button
-              onClick={handleToggleMute}
-              aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-amber-400 hover:text-amber-300"
+              onClick={() => {
+                void audio.wake();
+                setAudioDrawerOpen((v) => !v);
+              }}
+              aria-label={audioStatus.muted ? 'Audio Muted' : 'Audio Controls'}
+              className="flex h-8 items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 text-[11px] font-bold text-zinc-300 hover:border-amber-400 hover:text-amber-300"
             >
-              {muted ? <VolumeX className="h-4 w-4 text-red-400" /> : <Volume2 className="h-4 w-4 text-amber-400" />}
+              {audioStatus.muted ? (
+                <VolumeX className="h-4 w-4 text-red-400" />
+              ) : (
+                <Volume2 className="h-4 w-4 text-amber-400" />
+              )}
+              <span className="hidden sm:inline">
+                {audioStatus.muted ? 'Muted' : audioStatus.unlocked ? 'Audio On' : 'Enable Audio'}
+              </span>
             </button>
+
+            {audioDrawerOpen && (
+              <div className="absolute right-0 top-10 z-50 w-64 rounded-xl border border-zinc-700 bg-zinc-950/95 p-3 shadow-2xl backdrop-blur">
+                <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-zinc-200">Audio Mixer</span>
+                  <button
+                    onClick={handleToggleMute}
+                    className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                      audioStatus.muted
+                        ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                    }`}
+                  >
+                    {audioStatus.muted ? 'Unmute' : 'Mute All'}
+                  </button>
+                </div>
+                <div className="mt-2.5 space-y-2.5 text-[11px]">
+                  <label className="block">
+                    <div className="flex justify-between text-zinc-400 mb-1">
+                      <span>Music</span>
+                      <span className="font-mono text-amber-300">{Math.round(audioStatus.musicVolume * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(audioStatus.musicVolume * 100)}
+                      onChange={(e) => {
+                        void audio.wake();
+                        audio.setMusicVolume(Number(e.target.value) / 100);
+                      }}
+                      className="w-full accent-amber-500"
+                    />
+                  </label>
+                  <label className="block">
+                    <div className="flex justify-between text-zinc-400 mb-1">
+                      <span>SFX</span>
+                      <span className="font-mono text-amber-300">{Math.round(audioStatus.sfxVolume * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(audioStatus.sfxVolume * 100)}
+                      onChange={(e) => {
+                        void audio.wake();
+                        audio.setSfxVolume(Number(e.target.value) / 100);
+                      }}
+                      className="w-full accent-amber-500"
+                    />
+                  </label>
+                  <div className="flex items-center justify-between pt-1 border-t border-zinc-800/80 text-[10px] text-zinc-400">
+                    <span>Track: {audioStatus.currentTrack ?? (audioStatus.unlocked ? 'loading...' : 'click to start')}</span>
+                    <a href="./sounds.html" className="text-amber-400 hover:underline">
+                      Sound Room
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -189,7 +279,7 @@ export function App() {
           />
         )}
         {mode === 'builder' && <SquadBuilder onDeploySquad={handleDeployCustomSquad} />}
-        {mode === 'dojo' && <TutorialDojo />}
+        {mode === 'dojo' && <TutorialDojo onAudioEvent={handleAudioEvent} />}
         {mode === 'sandbox' && <CombatSandbox />}
       </main>
     </div>
