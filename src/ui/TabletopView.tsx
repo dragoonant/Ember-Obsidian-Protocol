@@ -56,10 +56,22 @@ import { DiceTray } from './DiceTray';
 
 const PHASES_DISPLAY = ['command', 'planning', 'action', 'automatic', 'delay', 'end'] as const;
 
+function pilotPortraitFor(pilotName?: string): string | null {
+  if (!pilotName) return null;
+  const n = pilotName.toLowerCase();
+  if (n.includes('misty')) return './art/pilot-misty.webp';
+  if (n.includes('spike')) return './art/pilot-spike.webp';
+  if (n.includes('quartz')) return './art/pilot-quartz.webp';
+  if (n.includes('panzer')) return './art/pilot-panzer.webp';
+  return null;
+}
+
 interface TabletopViewProps {
   externalState?: GameState;
   onExternalStateChange?: (next: GameState) => void;
   disableAutosave?: boolean;
+  initialMode?: GameMode;
+  forceFreshLaunch?: number;
   customDeployedSquad?: StarterSquad | null;
   onConsumedCustomSquad?: () => void;
   onAudioEvent?: (entry: GameState['log'][number]) => void;
@@ -69,14 +81,19 @@ export function TabletopView({
   externalState,
   onExternalStateChange,
   disableAutosave = false,
+  initialMode = 'vs-ai-rdl',
+  forceFreshLaunch = 0,
   customDeployedSquad = null,
   onConsumedCustomSquad,
   onAudioEvent,
 }: TabletopViewProps) {
-  const initialLoad = useMemo(() => (disableAutosave ? { envelope: null } : loadMatchEnvelope()), [disableAutosave]);
+  const initialLoad = useMemo(
+    () => (disableAutosave || forceFreshLaunch > 0 ? { envelope: null } : loadMatchEnvelope()),
+    [disableAutosave, forceFreshLaunch]
+  );
 
   const [internalState, setInternalState] = useState<GameState>(() =>
-    initialLoad.envelope ? initialLoad.envelope.state : createStarterMatch('alley', 2026, 'vs-ai-rdl', 'normal')
+    initialLoad.envelope ? initialLoad.envelope.state : createStarterMatch('alley', 2026, initialMode, 'normal')
   );
   const state = externalState ?? internalState;
 
@@ -568,7 +585,18 @@ export function TabletopView({
 
           {/* Unit Hover Pill */}
           {inspectedUnit && (
-            <div className="pointer-events-none absolute left-3 top-3 z-10 hidden sm:block max-w-xs rounded-xl border border-zinc-800 bg-zinc-950/88 p-2.5 text-xs backdrop-blur">
+            <div className="pointer-events-none absolute left-3 top-3 z-10 hidden sm:flex items-center gap-2.5 max-w-sm rounded-xl border border-zinc-800 bg-zinc-950/88 p-2.5 text-xs backdrop-blur">
+              {pilotPortraitFor(inspectedUnit.mech?.pilot.name) && (
+                <img
+                  src={pilotPortraitFor(inspectedUnit.mech?.pilot.name)!}
+                  alt={inspectedUnit.mech?.pilot.name}
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).style.display = 'none';
+                  }}
+                  className="h-12 w-12 shrink-0 rounded-lg border border-zinc-700 object-cover"
+                />
+              )}
+              <div className="min-w-0">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-zinc-100">{inspectedUnit.callsign}</span>
                 <span
@@ -593,6 +621,7 @@ export function TabletopView({
                     {' '}• A{inspectedUnit.drone.armor}/S{inspectedUnit.drone.structure} • D{inspectedUnit.drone.dodge}B • M{inspectedUnit.drone.move}
                   </>
                 )}
+              </div>
               </div>
             </div>
           )}

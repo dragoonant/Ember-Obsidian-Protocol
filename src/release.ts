@@ -1,4 +1,4 @@
 export const RELEASE = {
-  version: '0.3.0',
-  title: 'Tactical AI, Squad Builder & Dojo',
+  version: '1.0.0',
+  title: 'Complete 3D Tabletop, Art & Audio',
 } as const;

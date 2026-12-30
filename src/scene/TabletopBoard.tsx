@@ -35,8 +35,41 @@ interface TabletopBoardProps {
   onTileHover?: (pos: GridPos | null) => void;
 }
 
+/** Safe async texture loader that returns null on 404 without throwing (KB resilience gotcha). */
+function useOptionalTexture(url: string, repeatX = 1, repeatY = 1): THREE.Texture | null {
+  const [tex, setTex] = useState<THREE.Texture | null>(null);
+  useEffect(() => {
+    let active = true;
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      url,
+      (loaded) => {
+        if (!active) {
+          loaded.dispose();
+          return;
+        }
+        loaded.wrapS = THREE.RepeatWrapping;
+        loaded.wrapT = THREE.RepeatWrapping;
+        loaded.repeat.set(repeatX, repeatY);
+        loaded.colorSpace = THREE.SRGBColorSpace;
+        loaded.needsUpdate = true;
+        setTex(loaded);
+      },
+      undefined,
+      () => {
+        if (active) setTex(null);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [url, repeatX, repeatY]);
+  return tex;
+}
+
 /** Cratered lunar basalt 12×12 tabletop plinth with etched 36×36 sub-grid & obsidian perimeter shards. */
 function LunarBattlefieldBase() {
+  const basaltTex = useOptionalTexture('./art/lunar-basalt-board.webp', 3, 3);
   const { majorLines, minorLines } = useMemo(() => {
     const majorPts: THREE.Vector3[] = [];
     const minorPts: THREE.Vector3[] = [];
@@ -82,10 +115,16 @@ function LunarBattlefieldBase() {
         <meshStandardMaterial color="#121317" roughness={0.86} metalness={0.35} />
       </mesh>
 
-      {/* Playable 24x24 Lunar Basalt Surface */}
+      {/* Playable 24x24 Lunar Basalt Surface (Textured with FLUX.2 klein lunar regolith) */}
       <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
         <planeGeometry args={[24.2, 24.2]} />
-        <meshStandardMaterial color="#343331" roughness={0.95} metalness={0.07} />
+        <meshStandardMaterial
+          key={basaltTex ? 'basalt-tex' : 'basalt-flat'}
+          map={basaltTex}
+          color={basaltTex ? '#a8a6a2' : '#343331'}
+          roughness={0.95}
+          metalness={0.08}
+        />
       </mesh>
 
       {/* Subtle Lunar Crater Depressions */}
@@ -127,6 +166,7 @@ function LunarBattlefieldBase() {
 
 /** Renders exact 36×36 sub-cell terrain geometry from official alley/crossroads layouts. Zero pointer handlers (Rule 25). */
 function TerrainLayer({ terrain }: { terrain: TerrainPiece[] }) {
+  const concreteTex = useOptionalTexture('./art/concrete-bunker-tex.webp', 1, 1);
   const pieces = useMemo(() => {
     return terrain
       .filter((t) => !t.destroyed && t.subCells.length > 0)
@@ -167,7 +207,13 @@ function TerrainLayer({ terrain }: { terrain: TerrainPiece[] }) {
           <group key={t.id} position={[cx, height / 2, cz]}>
             <mesh castShadow receiveShadow>
               <boxGeometry args={[width * 0.94, height, depth * 0.94]} />
-              <meshStandardMaterial color={color} roughness={0.82} metalness={isContainer ? 0.45 : 0.28} />
+              <meshStandardMaterial
+                key={!isContainer && concreteTex ? 'bunker-tex' : 'bunker-flat'}
+                map={!isContainer ? concreteTex : null}
+                color={!isContainer && concreteTex ? '#989692' : color}
+                roughness={0.84}
+                metalness={isContainer ? 0.45 : 0.28}
+              />
             </mesh>
             {/* Roof / Top Ridge Accent */}
             <mesh castShadow position={[0, height / 2 + 0.03, 0]}>
