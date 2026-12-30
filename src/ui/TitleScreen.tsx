@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { Bot, Dices, Flame, GraduationCap, Grid3x3, Play, Volume2, VolumeX, Wrench } from 'lucide-react';
 import { audio, type AudioStatusSnapshot } from '../audio/audio';
 import { loadMatchEnvelope } from '../engine/game';
@@ -30,7 +30,6 @@ interface TitleScreenProps {
 export function TitleScreen({ onSelect, audioStatus, onToggleMute }: TitleScreenProps) {
   const saved = useMemo(() => loadMatchEnvelope(), []);
   const modelsReady = useModelsReady();
-  const wasUnlockedOnPointerDown = useRef(false);
 
   return (
     <div className="relative flex min-h-dvh w-full flex-col justify-between overflow-hidden bg-zinc-950 text-zinc-100">
@@ -62,11 +61,9 @@ export function TitleScreen({ onSelect, audioStatus, onToggleMute }: TitleScreen
 
         <div className="flex items-center gap-2">
           <button
-            onPointerDown={() => {
-              wasUnlockedOnPointerDown.current = audioStatus.unlocked;
-            }}
             onClick={() => {
-              if (!wasUnlockedOnPointerDown.current) {
+              const justUnlocked = !audioStatus.unlocked || Date.now() - audio.getUnlockedAt() < 450;
+              if (justUnlocked) {
                 void audio.wake();
                 void audio.playSfx('ui-click');
               } else {

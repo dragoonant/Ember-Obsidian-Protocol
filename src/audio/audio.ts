@@ -129,6 +129,7 @@ class EmberAudioManager {
   private lastTakeIndex = new Map<SfxKind, number>();
   private prefs: AudioPrefs = loadPrefs();
   private listeners = new Set<() => void>();
+  private unlockedAt = 0;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -153,6 +154,10 @@ class EmberAudioManager {
 
   private emit(): void {
     for (const fn of this.listeners) fn();
+  }
+
+  public getUnlockedAt(): number {
+    return this.unlockedAt;
   }
 
   public getStatus(): AudioStatusSnapshot {
@@ -213,6 +218,7 @@ class EmberAudioManager {
       }
     }
     if (ctx.state === 'running') {
+      if (!this.unlockedAt) this.unlockedAt = Date.now();
       this.applyVolumes();
       this.emit();
       if (

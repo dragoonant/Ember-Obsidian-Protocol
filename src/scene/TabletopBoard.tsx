@@ -719,7 +719,7 @@ export function TabletopBoard({
 
       <Canvas
         shadows
-        camera={{ position: [0, 17.4, 20.6], fov: 38 }}
+        camera={{ position: [0, 19.6, 22.8], fov: 38 }}
         dpr={[1, 2]}
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.16 }}
       >
@@ -881,8 +881,9 @@ export function TabletopBoard({
           makeDefault
           enableDamping
           dampingFactor={0.08}
+          target={[0, 0, 0.8]}
           minDistance={6.5}
-          maxDistance={34}
+          maxDistance={38}
           minPolarAngle={0.28}
           maxPolarAngle={Math.PI / 2.25}
           mouseButtons={{
