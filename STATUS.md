@@ -1,15 +1,15 @@
 # Status — Ember: Obsidian Protocol Trainer
 
-- **Current Release:** `v0.2.0` — *3D 12×12 Tabletop*
+- **Current Release:** `v0.3.0` — *Tactical AI, Squad Builder & Dojo*
 - **Live Pages URL:** `https://dragoonant.github.io/Ember-Obsidian-Protocol/`
-- **3D Aesthetic Locked:** Gritty Tabletop Diorama (cratered lunar basalt, etched 12×12 / 36×36 grid, harsh low-angle lunar rim shadows, weathered modular RDL/UN miniatures & drones, obsidian shards, grounded LED stance arcs).
 
 ## Completed Milestones
-- **Phase 0 (2026-12-29):** Full official Rulebook v1.0 transcription (`docs/rules/`); compiled verified RDL Core (31 cards) & UN Core (35 cards) catalog (`data/starter_catalog.json`), exact d8/d6 dice (`data/dice.json`), common actions (`data/common_actions.json`), two balanced 600-pt starter squads (`data/starter_squads.json`), and `alley`/`crossroads` terrain layouts (`data/starter_scenarios.json`).
-- **Phase 1 — `v0.1.0` (2026-12-29):** Pure-TS Combat, Dice, Stance, Penetration, Surplus Damage & EW engine (12/12 Vitest tests reproducing Rulebook `p056`, `p057`, `p070`, `p074`), Combat & Dice Sandbox UI, 3D Gritty Diorama dual-mech preview. Deployed to GitHub Pages.
-- **Phase 2 — `v0.2.0` (2026-12-29):** Full 12×12 / 36×36 grid geometry engine (`src/engine/grid.ts`: Manhattan Range, Chebyshev Adjacency, ±45° Forward/Rear Arcs, 36×36 LoS/Cover & Attacker-in-Contact negation, Melee Lock Break Away, Flying, Crush), full 6-phase Round State Machine (`src/engine/game.ts`: Command → Planning Timing Dials → Action Ticks → Automatic Drone Target Logic → End Phase Integrity Loss & Control Zones), 17/17 Vitest tests, full 3D 12×12 Gritty Diorama board (`TabletopBoard.tsx`, `DroneMiniature.tsx`) with Rule 25 tile-only picking, Rules 27 & 36 mouse/touch controls, Rule 22 `eop-save` autosave, Rule 30 slide-over Battle Log, Rule 40 FIFO action banners, Undo stack, and GM Manual Override drawer. Deployed to GitHub Pages.
+- **Phase 0 (2026-12-29):** Official Rulebook v1.0 transcription (`docs/rules/`); RDL Core & UN Core starter catalog (`data/`).
+- **Phase 1 — `v0.1.0` (2026-12-29):** Pure-TS Combat, Dice, Stance, Penetration, Surplus & EW engine (12/12 Vitest), Combat Sandbox, 3D dual-mech diorama.
+- **Phase 2 — `v0.2.0` (2026-12-29):** 12×12 / 36×36 grid engine, 6-phase Round Loop, 3D 12×12 Gritty Diorama board (`alley`/`crossroads`), Rule 25 tile-only picking, Rule 22 `eop-save`, Rule 40 FIFO announcements, Undo & GM Override.
+- **Stage 1 — `v0.3.0` (2026-12-29):** Tactical Heuristic AI (`src/ai/decider.ts`, mirrored 12-game `ai-bench` passing ≥ 10/12 vs Random with 0 stalls), Projectile Launching + `AMS-190` Interception + Delay Phase Detonations, Mech Movement Actions, EW Fire Control Jamming, 3D Battle VFX (Rule 34), Modular Squad Builder (`SquadBuilder.tsx` w/ live 3D bay & `eop-squads`), and Rule 38 Guided Tutorial Dojo (`TutorialDojo.tsx`, 6 lessons w/ `eop-dojo-progress`). 19/19 Vitest passing. Deployed to GitHub Pages.
 
-## Next Milestone — Phase 3 (`v0.3.0`)
-- Dedicated **Modular MAP Squad Builder** (part swapping, point validation, live 3D mech preview, save custom squads to localStorage).
-- **Tactical Heuristic AI Opponent** (evaluates Control Zones, Stances, cover, Forward Arc, and part-targeting + `ai-bench` gate).
-- **Guided Tutorial Dojo** (Rule 38: Anatomy & Board Tour + deterministic scenario lessons teaching Timing Dials, Ticks, Stances, Binary Penetration, and Melee Lock).
+## Next Milestones (In Progress under `/goal`)
+- **Stage 2 (`v0.4.0`):** Bespoke FLUX.2 klein graphics (cratered lunar basalt playmat texture, title key art, pilot portraits, faction emblems), dedicated Title/Briefing screen, and upgraded 3D PBR textures & visual polish.
+- **Stage 3 (`v0.5.0`):** Real generated adaptive music tracks & multi-take SFX via local Audio Studio (ACE-Music V1 Flash + Stable Audio 3), `ffmpeg` loudness levelling, `src/audio/audio.ts` Music Director + `sounds.html` audition page.
+- **Stage 4 (`v1.0.0`):** Final multi-viewport E2E audit, stop local studio services, final KB update & Pages deploy.

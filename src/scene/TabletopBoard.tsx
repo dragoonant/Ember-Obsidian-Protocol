@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useFrame } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
-import type { BoardUnit, ControlZoneState, GameState } from '../engine/game';
+import type { BoardProjectile, BoardUnit, ControlZoneState, GameLogEntry, GameState } from '../engine/game';
 import {
   BOARD_SIZE,
   facingToRadians,
@@ -28,6 +28,7 @@ interface TabletopBoardProps {
   selectedUnitId: string | null;
   reachableTiles: Map<string, { pos: GridPos; cost: number; triggersCrushTerrainId?: string }>;
   attackTargetIds: Set<string>;
+  projectileRangeTiles?: Set<string>;
   gmMoveMode: boolean;
   showOverlays: boolean;
   onTileClick: (pos: GridPos) => void;
@@ -219,6 +220,142 @@ function ControlZonesLayer({ zones }: { zones: ControlZoneState[] }) {
   );
 }
 
+/** 3D Projectile & Mine markers on the board (Zero pointer handlers — Rule 25). */
+function ProjectilesLayer({ projectiles }: { projectiles: BoardProjectile[] }) {
+  return (
+    <group>
+      {projectiles.map((p) => {
+        const [x, , z] = gridToWorld(p.pos);
+        const color = p.side === 'black' ? '#f59e0b' : '#38bdf8';
+        return (
+          <group key={p.id} position={[x, 0, z]}>
+            {p.isMine ? (
+              <group position={[0, 0.12, 0]}>
+                <mesh castShadow>
+                  <cylinderGeometry args={[0.26, 0.34, 0.14, 8]} />
+                  <meshStandardMaterial color="#27272a" roughness={0.6} metalness={0.6} />
+                </mesh>
+                <mesh position={[0, 0.09, 0]}>
+                  <sphereGeometry args={[0.08, 10, 10]} />
+                  <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={2.0} />
+                </mesh>
+              </group>
+            ) : (
+              <group position={[0, 1.35, 0]}>
+                <mesh castShadow rotation={[0.45, 0, 0]}>
+                  <coneGeometry args={[0.14, 0.56, 8]} />
+                  <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.7} metalness={0.5} />
+                </mesh>
+                <mesh position={[0, -0.35, -0.15]}>
+                  <sphereGeometry args={[0.11, 8, 8]} />
+                  <meshBasicMaterial color="#fb923c" transparent opacity={0.85} />
+                </mesh>
+              </group>
+            )}
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/** KB Rule 34: Log-driven animated 3D Combat VFX (beams, explosions, impact flashes). */
+function BattleVfxLayer({ log }: { log: GameLogEntry[] }) {
+  const [burst, setBurst] = useState<{
+    seq: number;
+    from: [number, number, number];
+    to: [number, number, number];
+    weaponKind: string;
+    penetrated: boolean;
+    startedAt: number;
+  } | null>(null);
+  const lastSeqRef = useRef(log.length > 0 ? log[log.length - 1].seq : 0);
+  const ringRef = useRef<THREE.Mesh>(null);
+  const beamRef = useRef<THREE.Mesh>(null);
+
+  useEffect(() => {
+    const latest = log[log.length - 1];
+    if (!latest || latest.seq <= lastSeqRef.current) {
+      if (latest && latest.seq < lastSeqRef.current) lastSeqRef.current = latest.seq;
+      return;
+    }
+    lastSeqRef.current = latest.seq;
+    if ((latest.kind === 'attack' || latest.kind === 'projectile' || latest.kind === 'drone' || latest.kind === 'ew') && latest.fromPos && latest.toPos) {
+      const f = gridToWorld(latest.fromPos);
+      const t = gridToWorld(latest.toPos);
+      setBurst({
+        seq: latest.seq,
+        from: [f[0], 1.25, f[2]],
+        to: [t[0], 1.25, t[2]],
+        weaponKind: latest.weaponKind ?? 'rifle',
+        penetrated: Boolean(latest.penetrated),
+        startedAt: performance.now(),
+      });
+    }
+  }, [log]);
+
+  useFrame(() => {
+    if (!burst) return;
+    const elapsed = (performance.now() - burst.startedAt) / 1000;
+    if (elapsed > 0.85) {
+      setBurst(null);
+      return;
+    }
+    const p = elapsed / 0.85;
+    if (ringRef.current) {
+      const s = 0.4 + p * (burst.penetrated ? 2.8 : 1.6);
+      ringRef.current.scale.set(s, s, s);
+      const mat = ringRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.max(0, 1 - p);
+    }
+    if (beamRef.current) {
+      const mat = beamRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.max(0, 1 - p * 1.35);
+    }
+  });
+
+  if (!burst) return null;
+
+  const startV = new THREE.Vector3(...burst.from);
+  const endV = new THREE.Vector3(...burst.to);
+  const midV = startV.clone().add(endV).multiplyScalar(0.5);
+  const len = Math.max(0.1, startV.distanceTo(endV));
+  const quat = new THREE.Quaternion().setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    endV.clone().sub(startV).normalize()
+  );
+
+  const beamColor =
+    burst.weaponKind === 'ew'
+      ? '#22d3ee'
+      : burst.weaponKind === 'railgun'
+        ? '#f97316'
+        : burst.weaponKind === 'melee'
+          ? '#fde047'
+          : '#fbbf24';
+
+  return (
+    <group>
+      {/* Kinetic Beam / Tracer */}
+      <mesh ref={beamRef} position={midV} quaternion={quat}>
+        <cylinderGeometry args={[burst.weaponKind === 'railgun' ? 0.09 : 0.045, burst.weaponKind === 'railgun' ? 0.09 : 0.045, len, 8]} />
+        <meshBasicMaterial color={beamColor} transparent opacity={0.95} fog={false} />
+      </mesh>
+      {/* Impact / Explosion Shockwave Ring */}
+      <mesh ref={ringRef} position={[burst.to[0], 0.9, burst.to[2]]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.45, 0.72, 24]} />
+        <meshBasicMaterial
+          color={burst.penetrated ? '#ef4444' : burst.weaponKind === 'ew' ? '#22d3ee' : '#f59e0b'}
+          transparent
+          opacity={0.9}
+          side={THREE.DoubleSide}
+          fog={false}
+        />
+      </mesh>
+    </group>
+  );
+}
+
 /** Laser sightline connecting active attacker to hovered/selected target. */
 function TacticalLaser({ from, to }: { from: GridPos; to: GridPos }) {
   const geo = useMemo(() => {
@@ -242,6 +379,7 @@ export function TabletopBoard({
   selectedUnitId,
   reachableTiles,
   attackTargetIds,
+  projectileRangeTiles,
   gmMoveMode,
   showOverlays,
   onTileClick,
@@ -358,6 +496,7 @@ export function TabletopBoard({
             const k = gridKey(pos);
             const [x, , z] = gridToWorld(pos);
             const reach = reachableTiles.get(k);
+            const isProjTile = Boolean(projectileRangeTiles?.has(k));
             const occ = unitByGridKey.get(k);
             const isTarget = Boolean(occ && attackTargetIds.has(occ.id));
             const isSelectedTile = Boolean(selectedUnit && selectedUnit.pos.col === pos.col && selectedUnit.pos.row === pos.row);
@@ -374,6 +513,9 @@ export function TabletopBoard({
             if (isTarget) {
               fillColor = '#ef4444';
               opacity = isHovered ? 0.55 : 0.36;
+            } else if (isProjTile) {
+              fillColor = '#f97316';
+              opacity = isHovered ? 0.52 : 0.22;
             } else if (reach) {
               fillColor = reach.triggersCrushTerrainId ? '#f97316' : '#38bdf8';
               opacity = isHovered ? 0.5 : 0.28;
@@ -454,6 +596,9 @@ export function TabletopBoard({
               );
             })}
         </group>
+
+        <ProjectilesLayer projectiles={state.projectiles ?? []} />
+        <BattleVfxLayer log={state.log} />
 
         {/* Live Targeting Sightline */}
         {selectedUnit && hoveredEnemyUnit && (

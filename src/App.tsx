@@ -1,11 +1,22 @@
 import { useState } from 'react';
-import { Dices, Flame, Grid3x3 } from 'lucide-react';
+import { Dices, Flame, GraduationCap, Grid3x3, Wrench } from 'lucide-react';
+import type { StarterSquad } from './engine/types';
 import { RELEASE } from './release';
 import { CombatSandbox } from './ui/CombatSandbox';
+import { SquadBuilder } from './ui/SquadBuilder';
 import { TabletopView } from './ui/TabletopView';
+import { TutorialDojo } from './ui/TutorialDojo';
+
+type AppMode = 'tabletop' | 'builder' | 'dojo' | 'sandbox';
 
 export function App() {
-  const [mode, setMode] = useState<'tabletop' | 'sandbox'>('tabletop');
+  const [mode, setMode] = useState<AppMode>('tabletop');
+  const [pendingSquad, setPendingSquad] = useState<StarterSquad | null>(null);
+
+  const handleDeployCustomSquad = (squad: StarterSquad) => {
+    setPendingSquad(squad);
+    setMode('tabletop');
+  };
 
   return (
     <div className="min-h-dvh bg-zinc-950 text-zinc-100">
@@ -28,39 +39,49 @@ export function App() {
                   v{RELEASE.version} · {RELEASE.title}
                 </span>
               </div>
-              <p className="hidden sm:block text-[10px] text-zinc-400">
+              <p className="hidden md:block text-[10px] text-zinc-400">
                 Unofficial, non-commercial fan tactical trainer • Rulebook v1.0 + RDL/UN Core
               </p>
             </div>
           </div>
 
-          {/* Mode Switcher */}
-          <nav className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 p-1">
-            <button
-              onClick={() => setMode('tabletop')}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold transition ${
-                mode === 'tabletop'
-                  ? 'bg-amber-500/20 text-amber-200 border border-amber-500/50'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Grid3x3 className="h-3.5 w-3.5" /> 3D Tabletop
-            </button>
-            <button
-              onClick={() => setMode('sandbox')}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold transition ${
-                mode === 'sandbox'
-                  ? 'bg-amber-500/20 text-amber-200 border border-amber-500/50'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Dices className="h-3.5 w-3.5" /> Combat Sandbox
-            </button>
+          <nav className="flex flex-wrap items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 p-1">
+            {[
+              { id: 'tabletop' as const, label: '3D Tabletop', icon: Grid3x3 },
+              { id: 'builder' as const, label: 'Squad Builder', icon: Wrench },
+              { id: 'dojo' as const, label: 'Tutorial Dojo', icon: GraduationCap },
+              { id: 'sandbox' as const, label: 'Combat Sandbox', icon: Dices },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setMode(tab.id)}
+                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-bold transition ${
+                    mode === tab.id
+                      ? 'bg-amber-500/20 text-amber-200 border border-amber-500/50'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" /> {tab.label}
+                </button>
+              );
+            })}
           </nav>
         </div>
       </header>
 
-      <main>{mode === 'tabletop' ? <TabletopView /> : <CombatSandbox />}</main>
+      <main>
+        {mode === 'tabletop' && (
+          <TabletopView
+            customDeployedSquad={pendingSquad}
+            onConsumedCustomSquad={() => setPendingSquad(null)}
+          />
+        )}
+        {mode === 'builder' && <SquadBuilder onDeploySquad={handleDeployCustomSquad} />}
+        {mode === 'dojo' && <TutorialDojo />}
+        {mode === 'sandbox' && <CombatSandbox />}
+      </main>
     </div>
   );
 }
