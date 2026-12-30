@@ -1,1 +1,0 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/release.ts","./src/engine/catalog.ts","./src/engine/combat.ts","./src/engine/dice.ts","./src/engine/types.ts","./src/scene/dioramapreview.tsx","./src/scene/mechminiature.tsx","./src/ui/combatsandbox.tsx","./src/ui/dicetray.tsx","./src/ui/mechsheetcard.tsx","./tests/combat.test.ts"],"version":"5.9.3"}

@@ -3,6 +3,7 @@ node_modules/
 dist/
 dist-ssr/
 *.local
+*.tsbuildinfo
 
 # Official PDFs & raw sources stay local (KB Rule 3: Mallet posture)
 *.pdf
