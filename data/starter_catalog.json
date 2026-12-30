@@ -1,0 +1,2264 @@
+{
+  "RDL": {
+    "parts": [
+      {
+        "id": "001",
+        "name": "SH-15 Field Repair System",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 4
+        },
+        "score": 30,
+        "slot": "backpack",
+        "armor": 3,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 2,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Repaired"
+        ],
+        "actions": [
+          {
+            "id": "001_A",
+            "name": "Damage Control",
+            "type": "Tactic",
+            "speed": "s",
+            "range": 0,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 1,
+            "description": "· Give 1 Repaired Token to 1 Destroyed Part of the mech, or remove a Damaged Token from a part of the mech."
+          }
+        ]
+      },
+      {
+        "id": "002",
+        "name": "ECS-2 External Cooler",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 1
+        },
+        "score": 33,
+        "slot": "backpack",
+        "armor": 3,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 1,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "X Stance"
+        ],
+        "actions": [
+          {
+            "id": "002_A",
+            "name": "Power Cooling",
+            "type": "Passive",
+            "speed": "m",
+            "range": 0,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· When performing a Firing Action in Offensive Stance, for every {3Y}, +{1Y}."
+          }
+        ]
+      },
+      {
+        "id": "003",
+        "name": "AMS-190 Active Defense System",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 1
+        },
+        "score": 27,
+        "slot": "backpack",
+        "armor": 3,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 1,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Intercept X"
+        ],
+        "actions": [
+          {
+            "id": "003_A",
+            "name": "Full-auto Interception",
+            "type": "Passive",
+            "speed": "m",
+            "range": 3,
+            "yellowDice": 3,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Intercept 3"
+          }
+        ]
+      },
+      {
+        "id": "004",
+        "name": "ML-34 Quad Missile Rack",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 1
+        },
+        "score": 36,
+        "slot": "backpack",
+        "armor": 3,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 1,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [
+          "071"
+        ],
+        "keywords": [
+          "Volley X",
+          "Fire in arc"
+        ],
+        "actions": [
+          {
+            "id": "004_A",
+            "name": "Missile",
+            "type": "Projectile",
+            "speed": "m",
+            "range": 3,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 4,
+            "description": "· Volley 2 · Fire in arc\n· Launch 1 MC-3 \"Razor\" Missile."
+          }
+        ]
+      },
+      {
+        "id": "012",
+        "name": "RT-06  Mire  Battle Core",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 4
+        },
+        "score": 15,
+        "slot": "torso",
+        "armor": 6,
+        "structure": 2,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 2,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [],
+        "actions": []
+      },
+      {
+        "id": "014",
+        "name": "RT-07T  Dune  Tactical Core",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 1
+        },
+        "score": 62,
+        "slot": "torso",
+        "armor": 5,
+        "structure": 4,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 3,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Aura",
+          "Flexible Timing"
+        ],
+        "actions": [
+          {
+            "id": "014_A",
+            "name": "Tactical Coordination",
+            "type": "Passive",
+            "speed": "m",
+            "range": 3,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Aura\n· All actions of Ally Mechs within range gain Flexible Timing."
+          }
+        ]
+      },
+      {
+        "id": "020",
+        "name": "RL-06  Standard Chassis",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 3
+        },
+        "score": 18,
+        "slot": "chassis",
+        "armor": 5,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 3,
+        "electronic": 0,
+        "maneuver": 1,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [],
+        "actions": [
+          {
+            "id": "020_A",
+            "name": "Sprint",
+            "type": "Moving",
+            "speed": "m",
+            "range": 4,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": ""
+          }
+        ]
+      },
+      {
+        "id": "021",
+        "name": "RL-08  Armored Chassis",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 2
+        },
+        "score": 30,
+        "slot": "chassis",
+        "armor": 6,
+        "structure": 1,
+        "parry": 0,
+        "dodge": 3,
+        "electronic": 0,
+        "maneuver": 1,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Moving in Straight Line"
+        ],
+        "actions": [
+          {
+            "id": "021_A",
+            "name": "Jet Dash",
+            "type": "Moving",
+            "speed": "m",
+            "range": 3,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· [Moving in Straight Line]+2 grids."
+          }
+        ]
+      },
+      {
+        "id": "023",
+        "name": "Type 55 Shield + CC-6 Cleaver",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 4
+        },
+        "score": 51,
+        "slot": "leftArm",
+        "armor": 5,
+        "structure": 0,
+        "parry": 2,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": "024",
+        "projectiles": [],
+        "keywords": [
+          "Concussion",
+          "Pulse Weapon"
+        ],
+        "actions": [
+          {
+            "id": "023_A",
+            "name": "Shield Bash",
+            "type": "Melee",
+            "speed": "s",
+            "range": 0,
+            "yellowDice": 5,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Concussion"
+          },
+          {
+            "id": "023_B",
+            "name": "Chop",
+            "type": "Melee",
+            "speed": "s",
+            "range": 0,
+            "yellowDice": 3,
+            "redDice": 1,
+            "ammo": 0,
+            "description": "· Pulse Weapon"
+          }
+        ]
+      },
+      {
+        "id": "024",
+        "name": "Type 55 Shield + CC-6 Cleaver (D)",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 4
+        },
+        "score": 0,
+        "slot": "leftArm",
+        "armor": 5,
+        "structure": 0,
+        "parry": 2,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Freehand"
+        ],
+        "actions": [
+          {
+            "id": "024_A",
+            "name": "Shield Bash",
+            "type": "Melee",
+            "speed": "s",
+            "range": 0,
+            "yellowDice": 5,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Concussion"
+          }
+        ]
+      },
+      {
+        "id": "025",
+        "name": "AC-32 Automatic Rifle",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 4
+        },
+        "score": 24,
+        "slot": "rightArm",
+        "armor": 4,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": "026",
+        "projectiles": [],
+        "keywords": [
+          "Two-Handed"
+        ],
+        "actions": [
+          {
+            "id": "025_A",
+            "name": "Single Shot",
+            "type": "Firing",
+            "speed": "m",
+            "range": 6,
+            "yellowDice": 1,
+            "redDice": 3,
+            "ammo": 0,
+            "description": "· [Two-Handed] Range +2 grids."
+          }
+        ]
+      },
+      {
+        "id": "026",
+        "name": "AC-32 Automatic Rifle (D)",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 4
+        },
+        "score": 0,
+        "slot": "rightArm",
+        "armor": 4,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Freehand"
+        ],
+        "actions": []
+      },
+      {
+        "id": "029",
+        "name": "ML-32 Dual Launcher + CC-3 Dagger",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 2
+        },
+        "score": 33,
+        "slot": "leftArm",
+        "armor": 4,
+        "structure": 0,
+        "parry": 1,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [
+          "071"
+        ],
+        "keywords": [
+          "Volley X",
+          "Fire in arc",
+          "Freehand"
+        ],
+        "actions": [
+          {
+            "id": "029_A",
+            "name": "Stab",
+            "type": "Melee",
+            "speed": "s",
+            "range": 0,
+            "yellowDice": 3,
+            "redDice": 1,
+            "ammo": 0,
+            "description": ""
+          },
+          {
+            "id": "029_B",
+            "name": "Missile",
+            "type": "Projectile",
+            "speed": "m",
+            "range": 3,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 2,
+            "description": "· Volley 2 · Fire in arc\n· Launch 1 MC-3 \"Razor\" Missile."
+          }
+        ]
+      },
+      {
+        "id": "030",
+        "name": "AC-150 HMG",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 2
+        },
+        "score": 42,
+        "slot": "rightArm",
+        "armor": 4,
+        "structure": 0,
+        "parry": 0,
+        "dodge": -2,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": "031",
+        "projectiles": [],
+        "keywords": [
+          "Stationary",
+          "Suppression"
+        ],
+        "actions": [
+          {
+            "id": "030_A",
+            "name": "Full-auto",
+            "type": "Firing",
+            "speed": "m",
+            "range": 8,
+            "yellowDice": 5,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· [Stationary] +1Y.\n· Suppression"
+          }
+        ]
+      },
+      {
+        "id": "031",
+        "name": "AC-150 HMG (D)",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 2
+        },
+        "score": 0,
+        "slot": "rightArm",
+        "armor": 4,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Freehand"
+        ],
+        "actions": []
+      },
+      {
+        "id": "032",
+        "name": "R-20 Shoulder-Mounted Railgun (L)",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 1
+        },
+        "score": 48,
+        "slot": "leftArm",
+        "armor": 4,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Stationary",
+          "Armor Piercing X",
+          "Freehand"
+        ],
+        "actions": [
+          {
+            "id": "032_A",
+            "name": "Single Shot",
+            "type": "Firing",
+            "speed": "s",
+            "range": 6,
+            "yellowDice": 0,
+            "redDice": 3,
+            "ammo": 0,
+            "description": "· [Stationary] Range +2 grids.\n·Armor Piercing 1"
+          }
+        ]
+      },
+      {
+        "id": "033",
+        "name": "R-20 Shoulder-Mounted Railgun (R)",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 1
+        },
+        "score": 48,
+        "slot": "rightArm",
+        "armor": 4,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Stationary",
+          "Armor Piercing X",
+          "Freehand"
+        ],
+        "actions": [
+          {
+            "id": "033_A",
+            "name": "Single Shot",
+            "type": "Firing",
+            "speed": "s",
+            "range": 6,
+            "yellowDice": 0,
+            "redDice": 3,
+            "ammo": 0,
+            "description": "· [Stationary] Range +2 grids.\n· Armor Piercing 1"
+          }
+        ]
+      },
+      {
+        "id": "034",
+        "name": "Type 77 Bulwark",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 2
+        },
+        "score": 47,
+        "slot": "leftArm",
+        "armor": 8,
+        "structure": 0,
+        "parry": 1,
+        "dodge": -2,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": "035",
+        "projectiles": [],
+        "keywords": [],
+        "actions": [
+          {
+            "id": "034_A",
+            "name": "Shield Up",
+            "type": "Passive",
+            "speed": "m",
+            "range": 0,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· This Mech may Designate this part to resolve damage in the Defensive Stance."
+          }
+        ]
+      },
+      {
+        "id": "035",
+        "name": "Type 77 Bulwark (D)",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 2
+        },
+        "score": 0,
+        "slot": "leftArm",
+        "armor": 4,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Freehand"
+        ],
+        "actions": []
+      },
+      {
+        "id": "036",
+        "name": "CC-4 Cleaver (R)",
+        "category": "mech_part",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 2
+        },
+        "score": 33,
+        "slot": "rightArm",
+        "armor": 4,
+        "structure": 0,
+        "parry": 1,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Pulse Weapon",
+          "Freehand"
+        ],
+        "actions": [
+          {
+            "id": "036_A",
+            "name": "Chop",
+            "type": "Melee",
+            "speed": "m",
+            "range": 0,
+            "yellowDice": 2,
+            "redDice": 4,
+            "ammo": 0,
+            "description": "· Pulse Weapon"
+          }
+        ]
+      }
+    ],
+    "pilots": [
+      {
+        "id": "FPA-01",
+        "name": " Misty",
+        "category": "pilot",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 1
+        },
+        "score": 15,
+        "linkMax": 4,
+        "initiative": {
+          "swift": 7,
+          "melee": 4,
+          "projectile": 5,
+          "firing": 3,
+          "movement": 3,
+          "tactical": 2
+        },
+        "trait": "变招",
+        "traitDescription": " · In Tactical Timing, may perform Starting Action from any timing."
+      },
+      {
+        "id": "FPA-02",
+        "name": " Spike",
+        "category": "pilot",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 1
+        },
+        "score": 15,
+        "linkMax": 4,
+        "initiative": {
+          "swift": 3,
+          "melee": 7,
+          "projectile": 6,
+          "firing": 2,
+          "movement": 5,
+          "tactical": 5
+        },
+        "trait": "鹰眼",
+        "traitDescription": " · When performing Firing Action, gain Armor Piercing 1."
+      },
+      {
+        "id": "FPA-09",
+        "name": "Shock Troop-09",
+        "category": "pilot",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 1
+        },
+        "score": 6,
+        "linkMax": 4,
+        "initiative": {
+          "swift": 6,
+          "melee": 2,
+          "projectile": 3,
+          "firing": 7,
+          "movement": 4,
+          "tactical": 4
+        },
+        "trait": "",
+        "traitDescription": "A new Shock Troop from Test and Evaluation Squadron 066"
+      },
+      {
+        "id": "FPA-10",
+        "name": "Shock Troop-10",
+        "category": "pilot",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 1
+        },
+        "score": 6,
+        "linkMax": 4,
+        "initiative": {
+          "swift": 6,
+          "melee": 2,
+          "projectile": 3,
+          "firing": 7,
+          "movement": 4,
+          "tactical": 4
+        },
+        "trait": "",
+        "traitDescription": "A new Shock Troop from Test and Evaluation Squadron 066"
+      },
+      {
+        "id": "FPA-11",
+        "name": "Shock Troop-11",
+        "category": "pilot",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 1
+        },
+        "score": 6,
+        "linkMax": 4,
+        "initiative": {
+          "swift": 6,
+          "melee": 2,
+          "projectile": 3,
+          "firing": 7,
+          "movement": 4,
+          "tactical": 4
+        },
+        "trait": "",
+        "traitDescription": "A new Shock Troop from Test and Evaluation Squadron 066"
+      },
+      {
+        "id": "FPA-14",
+        "name": "Scout-14",
+        "category": "pilot",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 1
+        },
+        "score": 9,
+        "linkMax": 4,
+        "initiative": {
+          "swift": 5,
+          "melee": 6,
+          "projectile": 7,
+          "firing": 4,
+          "movement": 7,
+          "tactical": 3
+        },
+        "trait": "",
+        "traitDescription": "A new Scout from Test and Evaluation Squadron 066"
+      },
+      {
+        "id": "FPA-15",
+        "name": "Scout-15",
+        "category": "pilot",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 1
+        },
+        "score": 9,
+        "linkMax": 4,
+        "initiative": {
+          "swift": 5,
+          "melee": 6,
+          "projectile": 7,
+          "firing": 4,
+          "movement": 7,
+          "tactical": 3
+        },
+        "trait": "",
+        "traitDescription": "A new Scout from Test and Evaluation Squadron 066"
+      }
+    ],
+    "drones": [
+      {
+        "id": "078",
+        "name": "DTG-30M Hyena MG Type",
+        "category": "drone",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 2
+        },
+        "score": 39,
+        "size": "medium",
+        "armor": 5,
+        "structure": 2,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 2,
+        "move": 5,
+        "stance": "defensive",
+        "projectiles": [],
+        "keywords": [
+          "Intercept X",
+          "•Omni-direction Firing",
+          "Melee Firing"
+        ],
+        "actions": [
+          {
+            "id": "078_A",
+            "name": "Full-auto",
+            "type": "Firing",
+            "mode": "auto",
+            "range": 4,
+            "yellowDice": 1,
+            "redDice": 2,
+            "ammo": 0,
+            "description": "· 拦截1\r\n· 全向射击\r\n· 近战射击"
+          }
+        ]
+      },
+      {
+        "id": "079",
+        "name": "DTG-30S Hyena Missile Type",
+        "category": "drone",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 2
+        },
+        "score": 39,
+        "size": "medium",
+        "armor": 5,
+        "structure": 2,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 2,
+        "move": 5,
+        "stance": "defensive",
+        "projectiles": [
+          "071"
+        ],
+        "keywords": [
+          "Volley X",
+          "Fire in arc"
+        ],
+        "actions": [
+          {
+            "id": "079_A",
+            "name": "Missile",
+            "type": "Projectile",
+            "mode": "command",
+            "range": 3,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 4,
+            "description": "· 齐射2  · 曲射\r\n· 发射1枚MC-3“利剑”导弹。"
+          }
+        ]
+      },
+      {
+        "id": "080",
+        "name": "DTG-30R Hyena Radar Type",
+        "category": "drone",
+        "faction": "RDL",
+        "boxes": {
+          "RDL_CORE": 2
+        },
+        "score": 27,
+        "size": "medium",
+        "armor": 5,
+        "structure": 2,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 2,
+        "move": 5,
+        "stance": "defensive",
+        "projectiles": [],
+        "keywords": [],
+        "actions": [
+          {
+            "id": "080_A",
+            "name": "Scan Battlefield",
+            "type": "Tactic",
+            "mode": "auto",
+            "range": 6,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Scan all Enemy Targets within range."
+          },
+          {
+            "id": "080_B",
+            "name": "AA Radar",
+            "type": "Passive",
+            "mode": "passive",
+            "range": 0,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· When Ally Units Intercept targets that are visible to this drone, they may exchange {Eye} for {Light Hit}."
+          }
+        ]
+      }
+    ],
+    "projectiles": [
+      {
+        "id": "071",
+        "name": "MC-3 \"Razor\" Missile",
+        "category": "projectile",
+        "faction": "RDL",
+        "boxes": {},
+        "score": 0,
+        "armor": 0,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 6,
+        "electronic": 1,
+        "stance": "mobility",
+        "keywords": [
+          "抛射物",
+          "导弹"
+        ],
+        "actions": [
+          {
+            "id": "071_A",
+            "name": "Guided Attack",
+            "type": "Delay",
+            "range": 3,
+            "yellowDice": 1,
+            "redDice": 3,
+            "description": "· Target 1 Enemy Unit within range, Fly into target grid and undergo Detonation.\n· On Detonation, cause Explosion damage to target."
+          }
+        ]
+      }
+    ]
+  },
+  "UN": {
+    "parts": [
+      {
+        "id": "081",
+        "name": "EBS/X40 Armor Energy Charger",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 39,
+        "slot": "backpack",
+        "armor": 3,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 2,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "KC Armor"
+        ],
+        "actions": [
+          {
+            "id": "081_A",
+            "name": "KC Armor",
+            "type": "Passive",
+            "speed": "m",
+            "range": 0,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· KC Armor\n· This part cannot be used as a Load."
+          }
+        ]
+      },
+      {
+        "id": "082",
+        "name": "GSD2A Pholcus Mine Rack",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 27,
+        "slot": "backpack",
+        "armor": 3,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [
+          "156",
+          "167"
+        ],
+        "keywords": [
+          "Fire in arc",
+          "Throw",
+          "Silence"
+        ],
+        "actions": [
+          {
+            "id": "082_A",
+            "name": "Pholcus",
+            "type": "Projectile",
+            "speed": "s",
+            "range": 8,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 3,
+            "description": "· Fire in arc · Throw · Silence\n· Launch 1 SGM2 “Pholcus” Automatic Mine."
+          }
+        ]
+      },
+      {
+        "id": "083",
+        "name": "CSC60 Cooler",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 3
+        },
+        "score": 27,
+        "slot": "backpack",
+        "armor": 3,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 1,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [],
+        "actions": [
+          {
+            "id": "083_A",
+            "name": "Cooling",
+            "type": "Passive",
+            "speed": "m",
+            "range": 0,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· When performing Firing Actions with Laser Weapon, +{1Y}."
+          }
+        ]
+      },
+      {
+        "id": "091",
+        "name": "TM31C Gray Wolf Battle Core",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 36,
+        "slot": "torso",
+        "armor": 4,
+        "structure": 4,
+        "parry": 0,
+        "dodge": 1,
+        "electronic": 3,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [
+          "155"
+        ],
+        "keywords": [
+          "Fire in arc"
+        ],
+        "actions": [
+          {
+            "id": "091_A",
+            "name": "Stun Grenade",
+            "type": "Projectile",
+            "speed": "s",
+            "range": 3,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 1,
+            "description": "· Fire in arc\n· Launch 1 M9 Stun Grenade."
+          }
+        ]
+      },
+      {
+        "id": "092",
+        "name": "TM31R Caracal Battle Core",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 45,
+        "slot": "torso",
+        "armor": 4,
+        "structure": 4,
+        "parry": 0,
+        "dodge": 1,
+        "electronic": 4,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [],
+        "actions": [
+          {
+            "id": "092_A",
+            "name": "Coordinated Observation",
+            "type": "Passive",
+            "speed": "m",
+            "range": 0,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· When Ally Units perform Firing actions against targets that are visible to this mech, they may reroll {Eye} in the Attack Roll ."
+          }
+        ]
+      },
+      {
+        "id": "099",
+        "name": "LM231  Standard Chassis",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 4
+        },
+        "score": 27,
+        "slot": "chassis",
+        "armor": 4,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 4,
+        "electronic": 0,
+        "maneuver": 1,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [],
+        "actions": [
+          {
+            "id": "099_A",
+            "name": "奔跑",
+            "type": "Moving",
+            "speed": "s",
+            "range": 4,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": ""
+          }
+        ]
+      },
+      {
+        "id": "103",
+        "name": "S9 Meteor Shield + M5 Pile Bunker",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 3
+        },
+        "score": 57,
+        "slot": "leftArm",
+        "armor": 4,
+        "structure": 0,
+        "parry": 2,
+        "dodge": 1,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Concussion",
+          "Mutilation",
+          "Freehand"
+        ],
+        "actions": [
+          {
+            "id": "103_A",
+            "name": "Shield Bash",
+            "type": "Melee",
+            "speed": "s",
+            "range": 0,
+            "yellowDice": 5,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Concussion"
+          },
+          {
+            "id": "103_B",
+            "name": "Impale",
+            "type": "Melee",
+            "speed": "m",
+            "range": 0,
+            "yellowDice": 3,
+            "redDice": 3,
+            "ammo": 0,
+            "description": "· Mutilation"
+          }
+        ]
+      },
+      {
+        "id": "104",
+        "name": "R7 Automatic Rifle",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 42,
+        "slot": "rightArm",
+        "armor": 3,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": "105",
+        "projectiles": [],
+        "keywords": [
+          "Laser Weapon",
+          "Two-Handed"
+        ],
+        "actions": [
+          {
+            "id": "104_A",
+            "name": "Single Shot",
+            "type": "Firing",
+            "speed": "m",
+            "range": 8,
+            "yellowDice": 5,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Laser Weapon\n· [Two-Handed] Range +2 grids."
+          }
+        ]
+      },
+      {
+        "id": "105",
+        "name": "R7 Automatic Rifle (D)",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 0,
+        "slot": "rightArm",
+        "armor": 3,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Freehand"
+        ],
+        "actions": []
+      },
+      {
+        "id": "106",
+        "name": "R33 Sniper Rifle",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 39,
+        "slot": "rightArm",
+        "armor": 3,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Laser Weapon",
+          "Stationary",
+          "Snipe",
+          "Freehand"
+        ],
+        "actions": [
+          {
+            "id": "106_A",
+            "name": "Single Shot",
+            "type": "Firing",
+            "speed": "m",
+            "range": 12,
+            "yellowDice": 4,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Laser Weapon\n· [Stationary] gains Snipe."
+          }
+        ]
+      },
+      {
+        "id": "107",
+        "name": "S100 Shield + Grenade Pod",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 45,
+        "slot": "leftArm",
+        "armor": 5,
+        "structure": 0,
+        "parry": 2,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": "108",
+        "projectiles": [
+          "154"
+        ],
+        "keywords": [
+          "Volley X",
+          "Fire in arc"
+        ],
+        "actions": [
+          {
+            "id": "107_A",
+            "name": "Grenade",
+            "type": "Projectile",
+            "speed": "m",
+            "range": 3,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 3,
+            "description": "· Volley 3 · Fire in arc\n· Launch 1 M7 Grenade."
+          },
+          {
+            "id": "107_B",
+            "name": "Mobile Defense",
+            "type": "Passive",
+            "speed": "m",
+            "range": 0,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· This Mech may Designate this part to resolve damage."
+          }
+        ]
+      },
+      {
+        "id": "108",
+        "name": "S100 Shield + Grenade Pod (D)",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 0,
+        "slot": "leftArm",
+        "armor": 4,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [
+          "154"
+        ],
+        "keywords": [
+          "Freehand"
+        ],
+        "actions": [
+          {
+            "id": "108_A",
+            "name": "榴弹",
+            "type": "Projectile",
+            "speed": "m",
+            "range": 3,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 3,
+            "description": "· 齐射3  · 曲射 · 发射1枚M7手雷。"
+          }
+        ]
+      },
+      {
+        "id": "109",
+        "name": "R6 SMG",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 48,
+        "slot": "rightArm",
+        "armor": 3,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 1,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": "110",
+        "projectiles": [],
+        "keywords": [
+          "Laser Weapon",
+          "Two-Handed",
+          "Stationary"
+        ],
+        "actions": [
+          {
+            "id": "109_A",
+            "name": "Burst Fire",
+            "type": "Firing",
+            "speed": "s",
+            "range": 4,
+            "yellowDice": 4,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Laser Weapon\n· [Two-Handed] Range +2 grids."
+          },
+          {
+            "id": "109_B",
+            "name": "Full-auto",
+            "type": "Firing",
+            "speed": "s",
+            "range": 4,
+            "yellowDice": 4,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Laser Weapon\n· [Stationary] +1Y."
+          }
+        ]
+      },
+      {
+        "id": "110",
+        "name": "R6 SMG (D)",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 0,
+        "slot": "rightArm",
+        "armor": 3,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 1,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Freehand"
+        ],
+        "actions": []
+      },
+      {
+        "id": "111",
+        "name": "RH21 Pistol + M3 Vibroblade (L)",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 39,
+        "slot": "leftArm",
+        "armor": 3,
+        "structure": 0,
+        "parry": 1,
+        "dodge": 1,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": "112",
+        "projectiles": [],
+        "keywords": [
+          "•Omni-direction Firing"
+        ],
+        "actions": [
+          {
+            "id": "111_A",
+            "name": "Burst Fire",
+            "type": "Firing",
+            "speed": "s",
+            "range": 4,
+            "yellowDice": 3,
+            "redDice": 1,
+            "ammo": 0,
+            "description": "· Omni-direction Firing"
+          },
+          {
+            "id": "111_B",
+            "name": "Chop",
+            "type": "Melee",
+            "speed": "s",
+            "range": 0,
+            "yellowDice": 5,
+            "redDice": 0,
+            "ammo": 0,
+            "description": ""
+          }
+        ]
+      },
+      {
+        "id": "112",
+        "name": "RH21 Pistol + M3 Vibroblade (L) (D)",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 0
+        },
+        "score": 0,
+        "slot": "leftArm",
+        "armor": 3,
+        "structure": 0,
+        "parry": 1,
+        "dodge": 1,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Freehand"
+        ],
+        "actions": [
+          {
+            "id": "112_B",
+            "name": "Enhanced Chop",
+            "type": "Melee",
+            "speed": "s",
+            "range": 0,
+            "yellowDice": 0,
+            "redDice": 4,
+            "ammo": 0,
+            "description": ""
+          }
+        ]
+      },
+      {
+        "id": "113",
+        "name": "RH21 Pistol + M3 Vibroblade (R)",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 39,
+        "slot": "rightArm",
+        "armor": 3,
+        "structure": 0,
+        "parry": 1,
+        "dodge": 1,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": "114",
+        "projectiles": [],
+        "keywords": [
+          "•Omni-direction Firing"
+        ],
+        "actions": [
+          {
+            "id": "113_A",
+            "name": "Burst Fire",
+            "type": "Firing",
+            "speed": "s",
+            "range": 4,
+            "yellowDice": 3,
+            "redDice": 1,
+            "ammo": 0,
+            "description": "· Omni-direction Firing"
+          },
+          {
+            "id": "113_B",
+            "name": "Chop",
+            "type": "Melee",
+            "speed": "s",
+            "range": 0,
+            "yellowDice": 5,
+            "redDice": 0,
+            "ammo": 0,
+            "description": ""
+          }
+        ]
+      },
+      {
+        "id": "114",
+        "name": "RH21 Pistol + M3 Vibroblade (R) (D)",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 0
+        },
+        "score": 0,
+        "slot": "rightArm",
+        "armor": 3,
+        "structure": 0,
+        "parry": 1,
+        "dodge": 1,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Freehand"
+        ],
+        "actions": [
+          {
+            "id": "114_B",
+            "name": "Enhanced Chop",
+            "type": "Melee",
+            "speed": "s",
+            "range": 0,
+            "yellowDice": 0,
+            "redDice": 4,
+            "ammo": 0,
+            "description": ""
+          }
+        ]
+      },
+      {
+        "id": "115",
+        "name": "S100 Shield + R6SS SMG (R)",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 1
+        },
+        "score": 51,
+        "slot": "rightArm",
+        "armor": 5,
+        "structure": 0,
+        "parry": 2,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": "116",
+        "projectiles": [],
+        "keywords": [
+          "Laser Weapon",
+          "Stationary"
+        ],
+        "actions": [
+          {
+            "id": "115_A",
+            "name": "Full-auto",
+            "type": "Firing",
+            "speed": "s",
+            "range": 4,
+            "yellowDice": 4,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Laser Weapon\n· [Stationary] +1Y."
+          },
+          {
+            "id": "115_B",
+            "name": "Mobile Defense",
+            "type": "Passive",
+            "speed": "m",
+            "range": 0,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· This Mech may Designate this part to resolve damage."
+          }
+        ]
+      },
+      {
+        "id": "116",
+        "name": "S100 Shield + R6SS SMG (R) (D)",
+        "category": "mech_part",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 1
+        },
+        "score": 0,
+        "slot": "rightArm",
+        "armor": 4,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 0,
+        "electronic": 0,
+        "maneuver": 0,
+        "tags": [],
+        "isDiscard": false,
+        "discardCardId": null,
+        "projectiles": [],
+        "keywords": [
+          "Freehand"
+        ],
+        "actions": [
+          {
+            "id": "116_A",
+            "name": "扫射",
+            "type": "Firing",
+            "speed": "s",
+            "range": 4,
+            "yellowDice": 4,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Laser Weapon\n· [Stationary] +1Y."
+          }
+        ]
+      }
+    ],
+    "pilots": [
+      {
+        "id": "LPA-19",
+        "name": "Quartz",
+        "category": "pilot",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 1
+        },
+        "score": 24,
+        "linkMax": 4,
+        "initiative": {
+          "swift": 2,
+          "melee": 5,
+          "projectile": 4,
+          "firing": 4,
+          "movement": 6,
+          "tactical": 6
+        },
+        "trait": "沉著",
+        "traitDescription": "Recover 1 Link at the end of each round"
+      },
+      {
+        "id": "LPA-20",
+        "name": "Panzer",
+        "category": "pilot",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 1
+        },
+        "score": 15,
+        "linkMax": 4,
+        "initiative": {
+          "swift": 3,
+          "melee": 3,
+          "projectile": 2,
+          "firing": 5,
+          "movement": 2,
+          "tactical": 6
+        },
+        "trait": "阻拦",
+        "traitDescription": " · When Breaking Away from piloted mech, the Enemy Unit needs to consume 1 additional Move Range or 1 Link."
+      },
+      {
+        "id": "LPA-27",
+        "name": "Rifleman-27",
+        "category": "pilot",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 1
+        },
+        "score": 9,
+        "linkMax": 4,
+        "initiative": {
+          "swift": 3,
+          "melee": 7,
+          "projectile": 6,
+          "firing": 2,
+          "movement": 5,
+          "tactical": 5
+        },
+        "trait": "",
+        "traitDescription": "Trainee Rifleman of 303 Squadron."
+      },
+      {
+        "id": "LPA-28",
+        "name": "Rifleman-28",
+        "category": "pilot",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 1
+        },
+        "score": 9,
+        "linkMax": 4,
+        "initiative": {
+          "swift": 3,
+          "melee": 7,
+          "projectile": 6,
+          "firing": 2,
+          "movement": 5,
+          "tactical": 5
+        },
+        "trait": "",
+        "traitDescription": "Trainee Rifleman of 303 Squadron."
+      },
+      {
+        "id": "LPA-31",
+        "name": "Charger-31",
+        "category": "pilot",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 1
+        },
+        "score": 6,
+        "linkMax": 4,
+        "initiative": {
+          "swift": 4,
+          "melee": 3,
+          "projectile": 2,
+          "firing": 5,
+          "movement": 2,
+          "tactical": 6
+        },
+        "trait": "",
+        "traitDescription": "Trainee Charger of 303 Squadron."
+      },
+      {
+        "id": "LPA-32",
+        "name": "Charger-32",
+        "category": "pilot",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 1
+        },
+        "score": 6,
+        "linkMax": 4,
+        "initiative": {
+          "swift": 4,
+          "melee": 3,
+          "projectile": 2,
+          "firing": 5,
+          "movement": 2,
+          "tactical": 6
+        },
+        "trait": "",
+        "traitDescription": "Trainee Charger of 303 Squadron."
+      }
+    ],
+    "drones": [
+      {
+        "id": "162",
+        "name": "ADK30C Tarantula Carrier Type",
+        "category": "drone",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 18,
+        "size": "medium",
+        "armor": 4,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 5,
+        "electronic": 2,
+        "move": 6,
+        "stance": "mobility",
+        "projectiles": [],
+        "keywords": [
+          "Load"
+        ],
+        "actions": [
+          {
+            "id": "162_A",
+            "name": "Load",
+            "type": "Passive",
+            "mode": "passive",
+            "range": 0,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· This drone may carry 1 Backpack as a Load.\n· Ally Mechs in Contact with this drone may regard the Load of this drone as their own Part when they perform actions."
+          }
+        ]
+      },
+      {
+        "id": "163",
+        "name": "ADK30F Tarantula Firepower Type",
+        "category": "drone",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 33,
+        "size": "medium",
+        "armor": 4,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 5,
+        "electronic": 2,
+        "move": 6,
+        "stance": "mobility",
+        "projectiles": [],
+        "keywords": [
+          "Laser Weapon",
+          "Intercept X",
+          "•Omni-direction Firing",
+          "Melee Firing"
+        ],
+        "actions": [
+          {
+            "id": "163_A",
+            "name": "Full-auto",
+            "type": "Firing",
+            "mode": "auto",
+            "range": 4,
+            "yellowDice": 4,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Laser Weapon\n· Intercept 1\n· Omni-direction Firing\n· Melee Firing"
+          }
+        ]
+      },
+      {
+        "id": "164",
+        "name": "ADK60R Raven Scout Type",
+        "category": "drone",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 24,
+        "size": "medium",
+        "armor": 1,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 7,
+        "electronic": 3,
+        "move": 9,
+        "stance": "mobility",
+        "projectiles": [],
+        "keywords": [],
+        "actions": [
+          {
+            "id": "164_A",
+            "name": "Early Warning Observation",
+            "type": "Passive",
+            "mode": "passive",
+            "range": 3,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· When an Ally Mech in Mobility Stance within range is the target of a Firing Action, if the Attacker is visible to this drone, the Defender +1B. This effect does not stack."
+          }
+        ]
+      },
+      {
+        "id": "165",
+        "name": "ADK60EC Raven EC Type",
+        "category": "drone",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 24,
+        "size": "medium",
+        "armor": 1,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 7,
+        "electronic": 3,
+        "move": 9,
+        "stance": "mobility",
+        "projectiles": [],
+        "keywords": [
+          "Repeater"
+        ],
+        "actions": [
+          {
+            "id": "165_A",
+            "name": "EC Repeater",
+            "type": "Passive",
+            "mode": "passive",
+            "range": 6,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Repeater\n· When this unit is used as Repeater, the original Strength +X will be ignored."
+          }
+        ]
+      },
+      {
+        "id": "166",
+        "name": "ADK60S Raven Interference Type",
+        "category": "drone",
+        "faction": "UN",
+        "boxes": {
+          "UN_CORE": 2
+        },
+        "score": 36,
+        "size": "medium",
+        "armor": 1,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 7,
+        "electronic": 3,
+        "move": 9,
+        "stance": "mobility",
+        "projectiles": [],
+        "keywords": [
+          "Electronic attack",
+          "Fire Control Interference"
+        ],
+        "actions": [
+          {
+            "id": "166_A",
+            "name": "Fire Control Interference",
+            "type": "Tactic",
+            "mode": "auto",
+            "range": 4,
+            "yellowDice": 0,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· Electronic Attack\n· Conduct Electronic Counter Rolls with 1 nearest Enemy Unit within range, if successful, Responder gain 1 Fire Control Interference Token."
+          }
+        ]
+      },
+      {
+        "id": "167",
+        "name": "SGM2 \"Pholcus\" Automatic Mine (Unfolded)",
+        "category": "drone",
+        "faction": "UN",
+        "boxes": {},
+        "score": 0,
+        "size": "small",
+        "armor": 0,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 2,
+        "electronic": 2,
+        "move": 1,
+        "stance": "mobility",
+        "projectiles": [],
+        "keywords": [],
+        "actions": [
+          {
+            "id": "167_A",
+            "name": "Automatic Attack",
+            "type": "Detonation",
+            "mode": "auto",
+            "range": 1,
+            "yellowDice": 6,
+            "redDice": 0,
+            "ammo": 0,
+            "description": "· If an Enemy Unit is within range, this unit Jumps to the target grid and undergoes Detonation.\n· On Detonation, cause Explosion damage to target unit."
+          }
+        ]
+      }
+    ],
+    "projectiles": [
+      {
+        "id": "154",
+        "name": "M7 Grenade",
+        "category": "projectile",
+        "faction": "UN",
+        "boxes": {},
+        "score": 0,
+        "armor": 0,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 2,
+        "electronic": 0,
+        "stance": "mobility",
+        "keywords": [
+          "抛射物",
+          "榴弹"
+        ],
+        "actions": [
+          {
+            "id": "154_A",
+            "name": "引爆",
+            "type": "Immediate",
+            "range": 0,
+            "yellowDice": 3,
+            "redDice": 1,
+            "description": "· Undergo Detonation immediately.\n· On Detonation, cause Explosion damage to all units within this grid."
+          }
+        ]
+      },
+      {
+        "id": "155",
+        "name": "M9 Stun Grenade",
+        "category": "projectile",
+        "faction": "UN",
+        "boxes": {},
+        "score": 0,
+        "armor": 0,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 2,
+        "electronic": 0,
+        "stance": "mobility",
+        "keywords": [
+          "抛射物",
+          "榴弹"
+        ],
+        "actions": [
+          {
+            "id": "155_A",
+            "name": "引爆",
+            "type": "Immediate",
+            "range": 1,
+            "yellowDice": 0,
+            "redDice": 0,
+            "description": "· Undergo Detonation immediately.\n· On Detonation, all units within range gain 1 Fire Control Interference Token."
+          }
+        ]
+      },
+      {
+        "id": "156",
+        "name": "SGM2 \"Pholcus\" Automatic Mine",
+        "category": "projectile",
+        "faction": "UN",
+        "boxes": {},
+        "score": 0,
+        "armor": 0,
+        "structure": 0,
+        "parry": 0,
+        "dodge": 2,
+        "electronic": 2,
+        "stance": "mobility",
+        "keywords": [
+          "抛射物",
+          "自行地雷"
+        ],
+        "actions": [
+          {
+            "id": "156_A",
+            "name": "展开",
+            "type": "Delay",
+            "range": 0,
+            "yellowDice": 0,
+            "redDice": 0,
+            "description": "· Replaces this unit with SGM2 \"Pholcus\" Automatic Mine (Unfolded).\n· If the grid is occupied, the replacing unit must undergo Detonation immediately."
+          }
+        ]
+      }
+    ]
+  },
+  "SHARED": {
+    "parts": [],
+    "pilots": [],
+    "drones": [],
+    "projectiles": []
+  }
+}

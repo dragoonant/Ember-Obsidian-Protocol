@@ -1,0 +1,95 @@
+{
+  "_source": "Ember: Obsidian Protocol Rulebook v1.0 (Section 6.1 p095 & Section 5.3.3 p091)",
+  "actions": [
+    {
+      "id": "common_charge",
+      "name": "Charge",
+      "type": "Swift",
+      "length": "short",
+      "tickCost": 1,
+      "range": null,
+      "requiredParts": ["anyWithCharge"],
+      "keywords": ["Silence"],
+      "description": "Performed by 1+ Parts with an Action having the Charge Icon, flipping its face-down Charge Token face-up."
+    },
+    {
+      "id": "common_discard",
+      "name": "Discard",
+      "type": "Swift",
+      "length": "short",
+      "tickCost": 1,
+      "range": null,
+      "requiredParts": ["anyHandheld"],
+      "keywords": ["Silence"],
+      "description": "Performed by 1+ Parts with the Handheld Tag, switching them to Discard State."
+    },
+    {
+      "id": "common_punch_kick",
+      "name": "Punch/Kick",
+      "type": "Melee",
+      "length": "medium",
+      "tickCost": 2,
+      "range": 0,
+      "yellowDice": 0,
+      "redDice": 2,
+      "requiredParts": ["chassis", "leftArm", "rightArm"],
+      "keywords": [],
+      "description": "Standard adjacent Melee Attack (R --, 2 Red Dice). Grants all non-Shutdown Mechs Melee Lock."
+    },
+    {
+      "id": "common_reveal",
+      "name": "Reveal",
+      "type": "Tactical",
+      "length": "short",
+      "tickCost": 1,
+      "range": null,
+      "requiredParts": ["torso"],
+      "keywords": [],
+      "description": "Causes a Unit in Optical Camouflage State to become Revealed and perform Manifestation Movement."
+    },
+    {
+      "id": "common_step_move",
+      "name": "Basic Move",
+      "type": "Movement",
+      "length": "medium",
+      "tickCost": 2,
+      "range": 1,
+      "requiredParts": ["chassis", "leftArm", "rightArm"],
+      "keywords": ["NoBreakAway"],
+      "description": "Move 1 Grid. Cannot be used to Break Away. (Misprinted as 'Punch/Kick' in v1.0 PDF p095.)"
+    },
+    {
+      "id": "common_stabilize_system",
+      "name": "Stabilize System",
+      "type": "Tactical",
+      "length": "short",
+      "tickCost": 1,
+      "range": null,
+      "requiredParts": ["torso"],
+      "keywords": ["Silence"],
+      "description": "Remove 1 Square Token or 1 Hexagon Token from this Unit, then Restore 1 Link Value."
+    },
+    {
+      "id": "common_scan",
+      "name": "Scan",
+      "type": "Tactical",
+      "length": "short",
+      "tickCost": 1,
+      "range": 6,
+      "requiredParts": ["torso"],
+      "keywords": [],
+      "description": "Target Enemy Unit in Optical Camouflage or with Low Profile Token; Electronic Counter-roll -> Reveal or remove Low Profile Token."
+    },
+    {
+      "id": "common_remote_access",
+      "name": "Remote Access",
+      "type": "Tactical",
+      "length": "short",
+      "tickCost": 1,
+      "range": 4,
+      "requiredParts": ["torso"],
+      "keywords": [],
+      "description": "Perform an Electronic Counter-roll against a Terminal (EV 3) within Range 4 to access it."
+    }
+  ]
+}

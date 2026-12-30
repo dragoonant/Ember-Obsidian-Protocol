@@ -1,0 +1,29 @@
+# Dependencies & builds
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Official PDFs & raw sources stay local (KB Rule 3: Mallet posture)
+*.pdf
+docs/sources/
+docs/reference/
+
+# Secrets & tokens
+.env
+.env.*
+*.token*
+Tokens.txt
+tokens.txt*
+
+# Test & tooling outputs
+e2e-out/
+tools/out/
+playwright-report/
+test-results/
+coverage/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.log

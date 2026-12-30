@@ -1,0 +1,114 @@
+{
+  "_format": "600-point Skirmish Starter Squads built strictly from RDL Core (Box 1) and UN Core (Box 4)",
+  "pointLimit": 600,
+  "squads": [
+    {
+      "id": "rdl_core_skirmish",
+      "name": "RDL Core Strike Team",
+      "faction": "RDL",
+      "totalPoints": 598,
+      "mechs": [
+        {
+          "id": "rdl_mech_1",
+          "callsign": "Dune Command",
+          "points": 188,
+          "pilotId": "FPA-01",
+          "initialStance": "offensive",
+          "parts": {
+            "torso": "014",
+            "chassis": "020",
+            "backpack": "004",
+            "leftArm": "029",
+            "rightArm": "025"
+          }
+        },
+        {
+          "id": "rdl_mech_2",
+          "callsign": "Mire Vanguard",
+          "points": 174,
+          "pilotId": "FPA-09",
+          "initialStance": "defensive",
+          "parts": {
+            "torso": "012",
+            "chassis": "021",
+            "backpack": "001",
+            "leftArm": "023",
+            "rightArm": "030"
+          }
+        },
+        {
+          "id": "rdl_mech_3",
+          "callsign": "Mire Rail-Striker",
+          "points": 170,
+          "pilotId": "FPA-02",
+          "initialStance": "defensive",
+          "parts": {
+            "torso": "012",
+            "chassis": "020",
+            "backpack": "003",
+            "leftArm": "034",
+            "rightArm": "033"
+          }
+        }
+      ],
+      "drones": [
+        { "id": "rdl_drone_1", "cardId": "078", "callsign": "Hyena MG-1", "points": 39 },
+        { "id": "rdl_drone_2", "cardId": "080", "callsign": "Hyena Radar-1", "points": 27 }
+      ]
+    },
+    {
+      "id": "un_core_skirmish",
+      "name": "UN Core Task Force",
+      "faction": "UN",
+      "totalPoints": 600,
+      "mechs": [
+        {
+          "id": "un_mech_1",
+          "callsign": "Caracal Marksman",
+          "points": 186,
+          "pilotId": "LPA-27",
+          "initialStance": "mobility",
+          "parts": {
+            "torso": "092",
+            "chassis": "099",
+            "backpack": "083",
+            "leftArm": "111",
+            "rightArm": "106"
+          }
+        },
+        {
+          "id": "un_mech_2",
+          "callsign": "Gray Wolf Breacher",
+          "points": 201,
+          "pilotId": "LPA-20",
+          "initialStance": "mobility",
+          "parts": {
+            "torso": "091",
+            "chassis": "099",
+            "backpack": "082",
+            "leftArm": "103",
+            "rightArm": "113"
+          }
+        },
+        {
+          "id": "un_mech_3",
+          "callsign": "Gray Wolf Gunner",
+          "points": 156,
+          "pilotId": "LPA-31",
+          "initialStance": "mobility",
+          "parts": {
+            "torso": "091",
+            "chassis": "099",
+            "backpack": null,
+            "leftArm": "107",
+            "rightArm": "104"
+          }
+        }
+      ],
+      "drones": [
+        { "id": "un_drone_1", "cardId": "164", "callsign": "Raven Scout-1", "points": 24 },
+        { "id": "un_drone_2", "cardId": "163", "callsign": "Tarantula Fire-1", "points": 33 }
+      ]
+    }
+  ]
+}

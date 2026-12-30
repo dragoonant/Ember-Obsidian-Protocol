@@ -1,0 +1,60 @@
+{
+  "_source": "Ember: Obsidian Protocol Rulebook v1.0 (PDF p017-p018, p041-p042)",
+  "yellow": {
+    "sides": 8,
+    "faces": [
+      { "id": "light_hit_2", "icons": [{ "type": "light_hit", "count": 2, "hollow": false }] },
+      { "id": "light_hit_2", "icons": [{ "type": "light_hit", "count": 2, "hollow": false }] },
+      { "id": "light_hit_1", "icons": [{ "type": "light_hit", "count": 1, "hollow": false }] },
+      { "id": "light_hit_1", "icons": [{ "type": "light_hit", "count": 1, "hollow": false }] },
+      { "id": "hollow_light_hit", "icons": [{ "type": "light_hit", "count": 1, "hollow": true }] },
+      { "id": "lightning", "icons": [{ "type": "lightning", "count": 1, "hollow": false }] },
+      { "id": "eye", "icons": [{ "type": "eye", "count": 1, "hollow": false }] },
+      { "id": "blank", "icons": [] }
+    ]
+  },
+  "red": {
+    "sides": 8,
+    "_note": "Face 6 is Hollow Light Hit (confirmed by p042 OFF Stance conversion diagram; p017 English label under face 6 had a copy-paste typo).",
+    "faces": [
+      { "id": "heavy_hit", "icons": [{ "type": "heavy_hit", "count": 1, "hollow": false }] },
+      { "id": "heavy_hit", "icons": [{ "type": "heavy_hit", "count": 1, "hollow": false }] },
+      { "id": "heavy_hit", "icons": [{ "type": "heavy_hit", "count": 1, "hollow": false }] },
+      { "id": "heavy_hit", "icons": [{ "type": "heavy_hit", "count": 1, "hollow": false }] },
+      { "id": "hollow_heavy_hit", "icons": [{ "type": "heavy_hit", "count": 1, "hollow": true }] },
+      { "id": "hollow_light_hit", "icons": [{ "type": "light_hit", "count": 1, "hollow": true }] },
+      { "id": "lightning", "icons": [{ "type": "lightning", "count": 1, "hollow": false }] },
+      { "id": "eye", "icons": [{ "type": "eye", "count": 1, "hollow": false }] }
+    ]
+  },
+  "white": {
+    "sides": 8,
+    "faces": [
+      { "id": "defense_1", "icons": [{ "type": "defense", "count": 1, "hollow": false }] },
+      { "id": "hollow_defense_2", "icons": [{ "type": "defense", "count": 2, "hollow": true }] },
+      { "id": "hollow_defense_2", "icons": [{ "type": "defense", "count": 2, "hollow": true }] },
+      { "id": "dodge", "icons": [{ "type": "dodge", "count": 1, "hollow": false }] },
+      { "id": "lightning", "icons": [{ "type": "lightning", "count": 1, "hollow": false }] },
+      { "id": "lightning", "icons": [{ "type": "lightning", "count": 1, "hollow": false }] },
+      { "id": "eye", "icons": [{ "type": "eye", "count": 1, "hollow": false }] },
+      { "id": "blank", "icons": [] }
+    ]
+  },
+  "blue": {
+    "sides": 8,
+    "faces": [
+      { "id": "dodge", "icons": [{ "type": "dodge", "count": 1, "hollow": false }] },
+      { "id": "dodge", "icons": [{ "type": "dodge", "count": 1, "hollow": false }] },
+      { "id": "eye", "icons": [{ "type": "eye", "count": 1, "hollow": false }] },
+      { "id": "eye", "icons": [{ "type": "eye", "count": 1, "hollow": false }] },
+      { "id": "lightning", "icons": [{ "type": "lightning", "count": 1, "hollow": false }] },
+      { "id": "blank", "icons": [] },
+      { "id": "blank", "icons": [] },
+      { "id": "blank", "icons": [] }
+    ]
+  },
+  "black": {
+    "sides": 6,
+    "faces": ["torso", "chassis", "leftArm", "rightArm", "backpack", "any"]
+  }
+}
