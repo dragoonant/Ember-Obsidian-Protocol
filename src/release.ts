@@ -1,4 +1,4 @@
 export const RELEASE = {
-  version: '1.3.1',
-  title: 'Hover & Long-Tap Tooltips for Actions, Symbols & Dice',
+  version: '1.3.2',
+  title: 'Player-Team Opening Camera Framing',
 } as const;

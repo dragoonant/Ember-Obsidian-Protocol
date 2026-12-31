@@ -30,6 +30,7 @@ interface TabletopBoardProps {
   selectedUnitId: string | null;
   commandFocusUnitId?: string | null;
   focusRequest?: { pos: GridPos; seq: number } | null;
+  cameraResetKey?: string | number;
   reachableTiles: Map<string, { pos: GridPos; cost: number; triggersCrushTerrainId?: string }>;
   attackTargetIds: Set<string>;
   projectileRangeTiles?: Set<string>;
@@ -37,6 +38,41 @@ interface TabletopBoardProps {
   showOverlays: boolean;
   onTileClick: (pos: GridPos) => void;
   onTileHover?: (pos: GridPos | null) => void;
+}
+
+/** Computes a vantage point behind and centered over the player's own team looking toward the enemy. */
+function computeTeamCameraPose(state: GameState): {
+  position: [number, number, number];
+  target: [number, number, number];
+} {
+  const playerSide = state.mode === 'vs-ai-un' ? 'white' : 'black';
+  const friendly = state.units.filter((u) => !u.destroyed && u.side === playerSide);
+  const pool = friendly.length > 0 ? friendly : state.units.filter((u) => !u.destroyed);
+
+  let cx = 0;
+  let cz = playerSide === 'black' ? -8.2 : 8.2;
+  if (pool.length > 0) {
+    let sx = 0;
+    let sz = 0;
+    for (const u of pool) {
+      const [wx, , wz] = gridToWorld(u.pos);
+      sx += wx;
+      sz += wz;
+    }
+    cx = sx / pool.length;
+    cz = sz / pool.length;
+  }
+
+  // Stand behind the player's deployment side looking forward across the battlefield
+  const behindSign = playerSide === 'black' ? -1 : 1;
+  const clampedX = THREE.MathUtils.clamp(cx, -8, 8);
+  const targetZ = THREE.MathUtils.clamp(cz - behindSign * 1.4, -10.5, 10.5);
+  const camZ = cz + behindSign * 15.2;
+
+  return {
+    position: [clampedX, 16.0, camZ],
+    target: [clampedX, 0, targetZ],
+  };
 }
 
 /** Deterministic PRNG for diorama rock/crater scatter. */
@@ -763,10 +799,14 @@ function KeyboardCameraRig({
   controlsRef,
   focusPos,
   focusRequest,
+  teamPose,
+  cameraResetKey,
 }: {
   controlsRef: React.RefObject<OrbitControlsImpl | null>;
   focusPos: GridPos | null;
   focusRequest?: { pos: GridPos; seq: number } | null;
+  teamPose: { position: [number, number, number]; target: [number, number, number] };
+  cameraResetKey?: string | number;
 }) {
   const { camera } = useThree();
   const keysRef = useRef<Set<string>>(new Set());
@@ -778,6 +818,23 @@ function KeyboardCameraRig({
   const glideGoalRef = useRef<THREE.Vector3 | null>(null);
   const focusPosRef = useRef<GridPos | null>(focusPos);
   focusPosRef.current = focusPos;
+  const teamPoseRef = useRef(teamPose);
+  teamPoseRef.current = teamPose;
+  const appliedResetKeyRef = useRef<string | number | null>(null);
+
+  // Snap camera behind & centered over the player's own team on initial launch or new match
+  const resetKey = cameraResetKey ?? '__init__';
+  useEffect(() => {
+    if (appliedResetKeyRef.current === resetKey) return;
+    const controls = controlsRef.current;
+    if (!controls) return;
+    appliedResetKeyRef.current = resetKey;
+    glideGoalRef.current = null;
+    const pose = teamPoseRef.current;
+    camera.position.set(...pose.position);
+    controls.target.set(...pose.target);
+    controls.update();
+  }, [resetKey, camera, controlsRef]);
 
   useEffect(() => {
     if (!focusRequest) return;
@@ -840,6 +897,15 @@ function KeyboardCameraRig({
     const keys = keysRef.current;
     const controls = controlsRef.current;
     if (!controls) return;
+    if (appliedResetKeyRef.current !== resetKey) {
+      appliedResetKeyRef.current = resetKey;
+      glideGoalRef.current = null;
+      const pose = teamPoseRef.current;
+      camera.position.set(...pose.position);
+      controls.target.set(...pose.target);
+      controls.update();
+      return;
+    }
     const dt = Math.min(delta, 0.05);
     let changed = false;
 
@@ -928,6 +994,7 @@ export function TabletopBoard({
   selectedUnitId,
   commandFocusUnitId = null,
   focusRequest = null,
+  cameraResetKey,
   reachableTiles,
   attackTargetIds,
   projectileRangeTiles,
@@ -938,6 +1005,12 @@ export function TabletopBoard({
 }: TabletopBoardProps) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const [hoveredTile, setHoveredTile] = useState<GridPos | null>(null);
+  const initialTeamPose = useMemo(
+    () => computeTeamCameraPose(state),
+    // Recompute team camera pose only when starting a new match / switching sides
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cameraResetKey, state.mode, state.scenarioId]
+  );
   const [hasMiddleBtn, setHasMiddleBtn] = useState<boolean>(() => {
     try {
       return localStorage.getItem(MIDDLE_BTN_KEY) === '1';
@@ -1029,12 +1102,12 @@ export function TabletopBoard({
 
       <Canvas
         shadows
-        camera={{ position: [0, 19.6, 22.8], fov: 38 }}
+        camera={{ position: initialTeamPose.position, fov: 38 }}
         dpr={[1, 2]}
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.16 }}
       >
         <color attach="background" args={['#14161c']} />
-        <fog attach="fog" args={['#181a21', 30, 62]} />
+        <fog attach="fog" args={['#181a21', 34, 72]} />
 
         {/* Offline Procedural PMREM Environment for Painted Metallic & Ceramic Armor */}
         <Environment resolution={128} frames={1} environmentIntensity={0.62}>
@@ -1215,7 +1288,6 @@ export function TabletopBoard({
           makeDefault
           enableDamping
           dampingFactor={0.08}
-          target={[0, 0, 0.8]}
           minDistance={6.5}
           maxDistance={38}
           minPolarAngle={0.28}
@@ -1237,6 +1309,8 @@ export function TabletopBoard({
             null
           }
           focusRequest={focusRequest}
+          teamPose={initialTeamPose}
+          cameraResetKey={`${cameraResetKey ?? ''}:${state.mode}:${state.scenarioId}`}
         />
       </Canvas>
     </div>

@@ -637,6 +637,7 @@ export function TabletopView({
           selectedUnitId={selectedUnitId}
           commandFocusUnitId={selectedDroneForCommand?.id ?? null}
           focusRequest={focusRequest}
+          cameraResetKey={matchNonce}
           reachableTiles={reachableTiles}
           attackTargetIds={attackTargetIds}
           projectileRangeTiles={projectileRangeTiles}
