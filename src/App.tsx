@@ -115,6 +115,32 @@ export function App() {
     );
   }
 
+  if (mode === 'tabletop') {
+    return (
+      <div className="h-dvh w-screen overflow-hidden bg-zinc-950 text-zinc-100">
+        <TabletopView
+          key={`tt-${freshNonce}`}
+          fullScreen
+          initialMode={tabletopInitMode}
+          forceFreshLaunch={freshNonce}
+          customDeployedSquad={pendingSquad}
+          onConsumedCustomSquad={() => setPendingSquad(null)}
+          onAudioEvent={handleAudioEvent}
+          onExitToTitle={() => {
+            void audio.playSfx('ui-click');
+            setMode('title');
+          }}
+          onSwitchScreen={(target) => {
+            void audio.playSfx('ui-click');
+            setMode(target);
+          }}
+          audioStatus={audioStatus}
+          onToggleMute={handleToggleMute}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-dvh bg-zinc-950 text-zinc-100">
       {/* Top Navigation Header */}
@@ -268,16 +294,6 @@ export function App() {
       </header>
 
       <main>
-        {mode === 'tabletop' && (
-          <TabletopView
-            key={`tt-${freshNonce}`}
-            initialMode={tabletopInitMode}
-            forceFreshLaunch={freshNonce}
-            customDeployedSquad={pendingSquad}
-            onConsumedCustomSquad={() => setPendingSquad(null)}
-            onAudioEvent={handleAudioEvent}
-          />
-        )}
         {mode === 'builder' && <SquadBuilder onDeploySquad={handleDeployCustomSquad} />}
         {mode === 'dojo' && <TutorialDojo onAudioEvent={handleAudioEvent} />}
         {mode === 'sandbox' && <CombatSandbox />}

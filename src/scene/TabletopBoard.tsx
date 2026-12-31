@@ -687,6 +687,23 @@ export function TabletopBoard({
     return m;
   }, [state.units]);
 
+  // Trigger live 3D Shoot / Melee animations on the attacking miniature from latest combat log event
+  const latestAnimByUnitId = useMemo(() => {
+    const m = new Map<string, { clip: 'Shoot' | 'Melee'; seq: number }>();
+    const last = state.log[state.log.length - 1];
+    if (!last || (last.kind !== 'attack' && last.kind !== 'drone')) return m;
+    const actor = state.units.find(
+      (u) => !u.destroyed && last.headline.toLowerCase().includes(u.callsign.toLowerCase())
+    );
+    if (actor) {
+      m.set(actor.id, {
+        clip: last.weaponKind === 'melee' ? 'Melee' : 'Shoot',
+        seq: last.seq,
+      });
+    }
+    return m;
+  }, [state.log, state.units]);
+
   // All 144 Large Grid tiles (ONLY elements on the entire 3D board that carry pointer handlers — KB Rule 25!)
   const tiles = useMemo(() => {
     const arr: GridPos[] = [];
@@ -706,8 +723,8 @@ export function TabletopBoard({
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#13151a]">
-      {/* Compact Camera / Controls Hint Pill */}
-      <div className="pointer-events-none absolute bottom-2.5 left-3 z-10 hidden sm:flex items-center gap-2 rounded-lg border border-zinc-800/80 bg-zinc-950/80 px-2.5 py-1 text-[10px] text-zinc-300 backdrop-blur">
+      {/* Compact Camera / Controls Hint Pill (positioned cleanly under top-left pill so it never overlaps bottom Action Bar) */}
+      <div className="pointer-events-none absolute left-3 top-[68px] z-10 hidden xl:flex items-center gap-2 rounded-lg border border-zinc-800/70 bg-zinc-950/75 px-2.5 py-1 text-[10px] text-zinc-400 backdrop-blur">
         <span>Click tile to pick</span>
         <span>•</span>
         <span>Right-drag: Rotate</span>
@@ -846,6 +863,7 @@ export function TabletopBoard({
                     mech={u.mech}
                     position={worldPos}
                     rotationY={facingToRadians(u.facing)}
+                    actionTrigger={latestAnimByUnitId.get(u.id) ?? null}
                     highlightedSlot={
                       state.lastCombat && state.lastCombat.updatedDefender.id === u.id
                         ? state.lastCombat.targetSlot
@@ -860,6 +878,7 @@ export function TabletopBoard({
                   unit={u}
                   position={worldPos}
                   isSelected={u.id === selectedUnitId}
+                  actionTrigger={latestAnimByUnitId.get(u.id) ?? null}
                 />
               );
             })}

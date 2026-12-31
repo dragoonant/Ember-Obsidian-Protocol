@@ -1,4 +1,4 @@
 export const RELEASE = {
-  version: '1.1.0',
-  title: 'Sculpted 3D Miniatures, Lunar Diorama & Audio',
+  version: '1.2.0',
+  title: 'Animated Rodin PBR Roster, Full-Screen Battlefield & Combat Dice',
 } as const;

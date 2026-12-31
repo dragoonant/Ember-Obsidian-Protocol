@@ -11,6 +11,7 @@ export default defineConfig({
       input: {
         main: path.resolve(__dirname, 'index.html'),
         sounds: path.resolve(__dirname, 'sounds.html'),
+        preview: path.resolve(__dirname, 'preview.html'),
       },
     },
   },
