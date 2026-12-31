@@ -194,7 +194,12 @@ export function TabletopView({
   const [showOverlays, setShowOverlays] = useState(true);
   const [gmMoveMode, setGmMoveMode] = useState(false);
   const [hoveredPos, setHoveredPos] = useState<GridPos | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ pos: GridPos; seq: number } | null>(null);
   const [matchNonce, setMatchNonce] = useState(0);
+
+  const centerCameraOn = (pos: GridPos) => {
+    setFocusRequest((prev) => ({ pos, seq: (prev?.seq ?? 0) + 1 }));
+  };
 
   const aiSide = useMemo(() => (externalState ? null : getAiSide(state.mode)), [externalState, state.mode]);
 
@@ -579,6 +584,8 @@ export function TabletopView({
         <TabletopBoard
           state={state}
           selectedUnitId={selectedUnitId}
+          commandFocusUnitId={selectedDroneForCommand?.id ?? null}
+          focusRequest={focusRequest}
           reachableTiles={reachableTiles}
           attackTargetIds={attackTargetIds}
           projectileRangeTiles={projectileRangeTiles}
@@ -629,9 +636,16 @@ export function TabletopView({
             </div>
           </div>
           <button
+            onClick={() => centerCameraOn(inspectedUnit.pos)}
+            title="Center Camera on Unit (C)"
+            className="ml-1 flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[10px] font-bold uppercase text-sky-300 hover:border-sky-400 hover:bg-sky-500/15"
+          >
+            <Crosshair className="h-3.5 w-3.5" /> Find
+          </button>
+          <button
             onClick={() => setDossierUnitId(inspectedUnit.id)}
             aria-label="Open Unit Stats Window"
-            className="ml-1 flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[10px] font-bold uppercase text-amber-300 hover:border-amber-400 hover:bg-amber-500/15"
+            className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[10px] font-bold uppercase text-amber-300 hover:border-amber-400 hover:bg-amber-500/15"
           >
             <Info className="h-3.5 w-3.5" /> Stats
           </button>
@@ -1002,14 +1016,20 @@ export function TabletopView({
             {/* Active Mech Identity + Ticks */}
             <div className="flex items-center gap-2.5 border-r border-zinc-800 pr-3">
               {pilotPortraitFor(activeUnit.mech.pilot.name) && (
-                <img
-                  src={pilotPortraitFor(activeUnit.mech.pilot.name)!}
-                  alt={activeUnit.mech.pilot.name}
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).style.display = 'none';
-                  }}
-                  className="h-11 w-11 rounded-xl border border-amber-500/50 object-cover"
-                />
+                <button
+                  onClick={() => centerCameraOn(activeUnit.pos)}
+                  title="Center camera on active mech (C)"
+                  className="shrink-0 rounded-xl ring-offset-zinc-950 hover:ring-2 hover:ring-amber-400 transition"
+                >
+                  <img
+                    src={pilotPortraitFor(activeUnit.mech.pilot.name)!}
+                    alt={activeUnit.mech.pilot.name}
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).style.display = 'none';
+                    }}
+                    className="h-11 w-11 rounded-xl border border-amber-500/50 object-cover"
+                  />
+                </button>
               )}
               <div>
                 <div className="flex items-center gap-1.5">

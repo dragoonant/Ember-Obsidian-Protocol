@@ -1,6 +1,6 @@
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, Environment, Lightformer, OrbitControls, useGLTF } from '@react-three/drei';
+import { ContactShadows, Environment, Html, Lightformer, OrbitControls, useGLTF } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import type { BoardProjectile, BoardUnit, ControlZoneState, GameLogEntry, GameState } from '../engine/game';
@@ -28,6 +28,8 @@ export function gridToWorld(pos: GridPos): [number, number, number] {
 interface TabletopBoardProps {
   state: GameState;
   selectedUnitId: string | null;
+  commandFocusUnitId?: string | null;
+  focusRequest?: { pos: GridPos; seq: number } | null;
   reachableTiles: Map<string, { pos: GridPos; cost: number; triggersCrushTerrainId?: string }>;
   attackTargetIds: Set<string>;
   projectileRangeTiles?: Set<string>;
@@ -635,12 +637,137 @@ function TacticalLaser({ from, to }: { from: GridPos; to: GridPos }) {
 }
 
 /**
+ * High-visibility 3D tactical beacon for Active, Selected, or Target-Locked units:
+ * - Pulsing outer ground halo + 4 rotating corner reticle brackets strictly OUTSIDE the miniature plinth base.
+ * - Subtle vertical light column on the active/commanded unit so you spot it instantly from any zoom/angle.
+ * - Bobbing inverted 3D chevron + crisp floating callsign badge (pointerEvents: none — KB Rule 25 safe!).
+ */
+function UnitSelectionBeacon({
+  unit,
+  role,
+}: {
+  unit: BoardUnit;
+  role: 'active' | 'selected' | 'target';
+}) {
+  const [wx, , wz] = gridToWorld(unit.pos);
+  const bracketsRef = useRef<THREE.Group>(null);
+  const ringRef = useRef<THREE.Mesh>(null);
+  const chevronRef = useRef<THREE.Mesh>(null);
+  const beamRef = useRef<THREE.Mesh>(null);
+
+  const isMech = unit.kind === 'mech';
+  const rInner = isMech ? 1.07 : 0.76;
+  const rOuter = isMech ? 1.18 : 0.86;
+  const rBracket = isMech ? 1.29 : 0.96;
+  const topY = isMech ? 3.12 : unit.isFlying ? 2.28 : 1.92;
+
+  const color = role === 'active' ? '#fbbf24' : role === 'selected' ? '#38bdf8' : '#ef4444';
+  const badgeText =
+    role === 'active'
+      ? `${unit.callsign} · ACTIVE`
+      : role === 'target'
+        ? `⊕ TARGET · ${unit.callsign}`
+        : `${unit.callsign} · SELECTED`;
+  const badgeCls =
+    role === 'active'
+      ? 'border-amber-400/90 bg-zinc-950/92 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.45)]'
+      : role === 'target'
+        ? 'border-red-500/90 bg-red-950/92 text-red-100 shadow-[0_0_16px_rgba(239,68,68,0.5)]'
+        : 'border-sky-400/90 bg-zinc-950/92 text-sky-200 shadow-[0_0_14px_rgba(56,189,248,0.4)]';
+
+  useFrame((state, delta) => {
+    const t = state.clock.elapsedTime;
+    const dt = Math.min(delta, 0.05);
+    if (bracketsRef.current) {
+      bracketsRef.current.rotation.y += (role === 'target' ? -1.4 : 0.75) * dt;
+    }
+    if (ringRef.current) {
+      const pulse = 1 + Math.sin(t * 4.2) * 0.035;
+      ringRef.current.scale.set(pulse, pulse, 1);
+    }
+    if (chevronRef.current) {
+      chevronRef.current.position.y = topY + Math.sin(t * 4.5) * 0.11;
+      chevronRef.current.rotation.y = t * 2.1;
+    }
+    if (beamRef.current) {
+      const mat = beamRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.12 + Math.sin(t * 3.4) * 0.04;
+    }
+  });
+
+  const corners = [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2];
+
+  return (
+    <group position={[wx, 0, wz]}>
+      {/* Bright Pulsing Outer Ground Halo (sits cleanly outside the 0.99 plinth rim!) */}
+      <mesh ref={ringRef} position={[0, 0.095, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[rInner, rOuter, 48]} />
+        <meshBasicMaterial color={color} transparent opacity={0.92} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+
+      {/* 4 Rotating Corner Reticle Arcs */}
+      <group ref={bracketsRef} position={[0, 0.105, 0]}>
+        {corners.map((ang, idx) => (
+          <mesh key={idx} rotation={[-Math.PI / 2, 0, ang]}>
+            <ringGeometry args={[rBracket - 0.055, rBracket + 0.04, 12, 1, -0.34, 0.68]} />
+            <meshBasicMaterial color={color} transparent opacity={0.95} side={THREE.DoubleSide} depthWrite={false} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Subtle Vertical Tactical Light Column (Active / Target units) */}
+      {(role === 'active' || role === 'target') && (
+        <mesh ref={beamRef} position={[0, topY * 0.45, 0]}>
+          <cylinderGeometry args={[rInner * 0.82, rInner * 1.02, topY * 0.88, 24, 1, true]} />
+          <meshBasicMaterial color={color} transparent opacity={0.13} side={THREE.DoubleSide} depthWrite={false} />
+        </mesh>
+      )}
+
+      {/* Bobbing 3D Inverted Overhead Chevron Marker */}
+      <mesh ref={chevronRef} position={[0, topY, 0]} rotation={[Math.PI, 0, 0]}>
+        <coneGeometry args={[0.2, 0.34, 4]} />
+        <meshStandardMaterial
+          color={color}
+          emissive={color}
+          emissiveIntensity={1.6}
+          roughness={0.2}
+          metalness={0.3}
+        />
+      </mesh>
+
+      {/* Floating Crisp Callsign Badge (strictly non-interactive so ground tiles always receive clicks!) */}
+      <Html
+        position={[0, topY + 0.46, 0]}
+        center
+        zIndexRange={[10, 0]}
+        style={{ pointerEvents: 'none', userSelect: 'none' }}
+      >
+        <div
+          className={`whitespace-nowrap rounded-full border px-2.5 py-0.5 font-sans text-[10px] font-black uppercase tracking-wider backdrop-blur-sm ${badgeCls}`}
+        >
+          {badgeText}
+        </div>
+      </Html>
+    </group>
+  );
+}
+
+/**
  * Smooth 60fps keyboard camera controls over the 3D lunar battlefield:
  * - WASD / Arrow keys: camera-relative horizontal pan (speed scales with zoom, clamped to board bounds).
  * - Q / E: smooth camera yaw rotation around current orbit target.
+ * - C: smoothly center camera on the currently selected/active unit.
  * - Ignores keystrokes when focused on form fields or when modifier keys (Ctrl/Meta/Alt) are held.
  */
-function KeyboardCameraRig({ controlsRef }: { controlsRef: React.RefObject<OrbitControlsImpl | null> }) {
+function KeyboardCameraRig({
+  controlsRef,
+  focusPos,
+  focusRequest,
+}: {
+  controlsRef: React.RefObject<OrbitControlsImpl | null>;
+  focusPos: GridPos | null;
+  focusRequest?: { pos: GridPos; seq: number } | null;
+}) {
   const { camera } = useThree();
   const keysRef = useRef<Set<string>>(new Set());
   const forwardRef = useRef(new THREE.Vector3());
@@ -648,6 +775,15 @@ function KeyboardCameraRig({ controlsRef }: { controlsRef: React.RefObject<Orbit
   const moveRef = useRef(new THREE.Vector3());
   const offsetRef = useRef(new THREE.Vector3());
   const upRef = useRef(new THREE.Vector3(0, 1, 0));
+  const glideGoalRef = useRef<THREE.Vector3 | null>(null);
+  const focusPosRef = useRef<GridPos | null>(focusPos);
+  focusPosRef.current = focusPos;
+
+  useEffect(() => {
+    if (!focusRequest) return;
+    const [wx, , wz] = gridToWorld(focusRequest.pos);
+    glideGoalRef.current = new THREE.Vector3(wx, 0, wz);
+  }, [focusRequest?.seq]);
 
   useEffect(() => {
     const isEditable = (el: EventTarget | null) => {
@@ -659,6 +795,11 @@ function KeyboardCameraRig({ controlsRef }: { controlsRef: React.RefObject<Orbit
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isEditable(e.target)) return;
       const code = e.code;
+      if (code === 'KeyC' && focusPosRef.current) {
+        const [wx, , wz] = gridToWorld(focusPosRef.current);
+        glideGoalRef.current = new THREE.Vector3(wx, 0, wz);
+        return;
+      }
       if (
         code === 'KeyW' ||
         code === 'KeyA' ||
@@ -672,6 +813,7 @@ function KeyboardCameraRig({ controlsRef }: { controlsRef: React.RefObject<Orbit
         code === 'ArrowRight'
       ) {
         if (code.startsWith('Arrow')) e.preventDefault();
+        glideGoalRef.current = null; // Manual pan cancels auto-glide immediately
         keysRef.current.add(code);
       }
     };
@@ -697,56 +839,80 @@ function KeyboardCameraRig({ controlsRef }: { controlsRef: React.RefObject<Orbit
   useFrame((_, delta) => {
     const keys = keysRef.current;
     const controls = controlsRef.current;
-    if (keys.size === 0 || !controls) return;
-
+    if (!controls) return;
     const dt = Math.min(delta, 0.05);
-
-    // 1. Camera-relative horizontal pan (WASD + Arrow keys)
-    const fwdInput = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-    const rightInput = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-
     let changed = false;
-    if (fwdInput !== 0 || rightInput !== 0) {
-      camera.getWorldDirection(forwardRef.current);
-      forwardRef.current.y = 0;
-      if (forwardRef.current.lengthSq() > 1e-6) {
-        forwardRef.current.normalize();
-      } else {
-        forwardRef.current.set(0, 0, -1);
-      }
-      rightRef.current.crossVectors(forwardRef.current, upRef.current).normalize();
 
-      moveRef.current
-        .set(0, 0, 0)
-        .addScaledVector(forwardRef.current, fwdInput)
-        .addScaledVector(rightRef.current, rightInput);
-      if (moveRef.current.lengthSq() > 1) moveRef.current.normalize();
-
-      const dist = camera.position.distanceTo(controls.target);
-      const speed = Math.max(9, dist * 0.68);
-      moveRef.current.multiplyScalar(speed * dt);
-
-      const nextX = THREE.MathUtils.clamp(controls.target.x + moveRef.current.x, -14, 14);
-      const nextZ = THREE.MathUtils.clamp(controls.target.z + moveRef.current.z, -14, 14);
-      const dx = nextX - controls.target.x;
-      const dz = nextZ - controls.target.z;
-
-      if (Math.abs(dx) > 1e-6 || Math.abs(dz) > 1e-6) {
-        controls.target.x = nextX;
-        controls.target.z = nextZ;
+    // 0. Smooth camera center glide (triggered by C key or clicking active unit portrait)
+    if (glideGoalRef.current) {
+      const goal = glideGoalRef.current;
+      const dx = goal.x - controls.target.x;
+      const dz = goal.z - controls.target.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.06) {
+        controls.target.x = goal.x;
+        controls.target.z = goal.z;
         camera.position.x += dx;
         camera.position.z += dz;
+        glideGoalRef.current = null;
+        changed = true;
+      } else {
+        const alpha = Math.min(1, dt * 8.5);
+        controls.target.x += dx * alpha;
+        controls.target.z += dz * alpha;
+        camera.position.x += dx * alpha;
+        camera.position.z += dz * alpha;
         changed = true;
       }
     }
 
-    // 2. Smooth Q/E yaw rotation around current orbit target
-    const rotInput = (keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0);
-    if (rotInput !== 0) {
-      offsetRef.current.copy(camera.position).sub(controls.target);
-      offsetRef.current.applyAxisAngle(upRef.current, rotInput * 1.45 * dt);
-      camera.position.copy(controls.target).add(offsetRef.current);
-      changed = true;
+    if (keys.size > 0) {
+      // 1. Camera-relative horizontal pan (WASD + Arrow keys)
+      const fwdInput = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+      const rightInput = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+
+      if (fwdInput !== 0 || rightInput !== 0) {
+        camera.getWorldDirection(forwardRef.current);
+        forwardRef.current.y = 0;
+        if (forwardRef.current.lengthSq() > 1e-6) {
+          forwardRef.current.normalize();
+        } else {
+          forwardRef.current.set(0, 0, -1);
+        }
+        rightRef.current.crossVectors(forwardRef.current, upRef.current).normalize();
+
+        moveRef.current
+          .set(0, 0, 0)
+          .addScaledVector(forwardRef.current, fwdInput)
+          .addScaledVector(rightRef.current, rightInput);
+        if (moveRef.current.lengthSq() > 1) moveRef.current.normalize();
+
+        const dist = camera.position.distanceTo(controls.target);
+        const speed = Math.max(9, dist * 0.68);
+        moveRef.current.multiplyScalar(speed * dt);
+
+        const nextX = THREE.MathUtils.clamp(controls.target.x + moveRef.current.x, -14, 14);
+        const nextZ = THREE.MathUtils.clamp(controls.target.z + moveRef.current.z, -14, 14);
+        const dx = nextX - controls.target.x;
+        const dz = nextZ - controls.target.z;
+
+        if (Math.abs(dx) > 1e-6 || Math.abs(dz) > 1e-6) {
+          controls.target.x = nextX;
+          controls.target.z = nextZ;
+          camera.position.x += dx;
+          camera.position.z += dz;
+          changed = true;
+        }
+      }
+
+      // 2. Smooth Q/E yaw rotation around current orbit target
+      const rotInput = (keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0);
+      if (rotInput !== 0) {
+        offsetRef.current.copy(camera.position).sub(controls.target);
+        offsetRef.current.applyAxisAngle(upRef.current, rotInput * 1.45 * dt);
+        camera.position.copy(controls.target).add(offsetRef.current);
+        changed = true;
+      }
     }
 
     if (changed) {
@@ -760,6 +926,8 @@ function KeyboardCameraRig({ controlsRef }: { controlsRef: React.RefObject<Orbit
 export function TabletopBoard({
   state,
   selectedUnitId,
+  commandFocusUnitId = null,
+  focusRequest = null,
   reachableTiles,
   attackTargetIds,
   projectileRangeTiles,
@@ -854,7 +1022,7 @@ export function TabletopBoard({
         <span>•</span>
         <span>Q/E or Right-drag: Rotate</span>
         <span>•</span>
-        <span>{hasMiddleBtn ? 'Middle-drag: Pan' : 'Middle/Left-drag: Pan'}</span>
+        <span>C: Center Unit</span>
         <span>•</span>
         <span>Wheel: Zoom</span>
       </div>
@@ -1009,6 +1177,28 @@ export function TabletopBoard({
             })}
         </group>
 
+        {/* High-Visibility Selection, Active-Turn & Target-Lock 3D Beacons (outside plinth rim + overhead tag) */}
+        <group>
+          {state.units
+            .filter((u) => !u.destroyed)
+            .map((u) => {
+              const isTarget = attackTargetIds.has(u.id);
+              const isActive =
+                u.id === state.activeUnitId || (state.phase === 'command' && u.id === commandFocusUnitId);
+              const isSel = u.id === selectedUnitId;
+              if (isTarget) {
+                return <UnitSelectionBeacon key={`beacon-${u.id}`} unit={u} role="target" />;
+              }
+              if (isActive) {
+                return <UnitSelectionBeacon key={`beacon-${u.id}`} unit={u} role="active" />;
+              }
+              if (isSel) {
+                return <UnitSelectionBeacon key={`beacon-${u.id}`} unit={u} role="selected" />;
+              }
+              return null;
+            })}
+        </group>
+
         <ProjectilesLayer projectiles={state.projectiles ?? []} />
         <BattleVfxLayer log={state.log} />
 
@@ -1040,7 +1230,14 @@ export function TabletopBoard({
             TWO: THREE.TOUCH.DOLLY_ROTATE,
           }}
         />
-        <KeyboardCameraRig controlsRef={controlsRef} />
+        <KeyboardCameraRig
+          controlsRef={controlsRef}
+          focusPos={
+            (state.units.find((u) => !u.destroyed && u.id === (selectedUnitId ?? state.activeUnitId))?.pos) ??
+            null
+          }
+          focusRequest={focusRequest}
+        />
       </Canvas>
     </div>
   );

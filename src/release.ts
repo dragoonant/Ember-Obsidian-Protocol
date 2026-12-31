@@ -1,4 +1,4 @@
 export const RELEASE = {
-  version: '1.2.2',
-  title: 'Fix Repeated Dice Modal & Random Match RNG Seed',
+  version: '1.2.3',
+  title: 'High-Visibility 3D Unit Selection Beacons & Camera Center',
 } as const;
