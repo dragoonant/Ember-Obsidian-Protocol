@@ -1,4 +1,4 @@
 export const RELEASE = {
-  version: '1.2.1',
-  title: 'WASD/Arrow Camera Pan, Q/E Rotate & Full-Screen Battlefield',
+  version: '1.2.2',
+  title: 'Fix Repeated Dice Modal & Random Match RNG Seed',
 } as const;

@@ -154,6 +154,7 @@ export interface GameState {
   rngCounter: number;
   seed: number;
   lastCombat: AttackResolution | null;
+  lastCombatSeq: number;
 }
 
 export const SAVE_STORAGE_KEY = 'eop-save';
@@ -407,6 +408,7 @@ export function createMatchFromSquads(
     rngCounter: 1,
     seed,
     lastCombat: null,
+    lastCombatSeq: 0,
   };
 }
 
@@ -800,6 +802,7 @@ function resolveExplosionOnTarget(
     });
     targetUnit.mech = res.updatedDefender;
     s.lastCombat = res;
+    s.lastCombatSeq = (s.lastCombatSeq ?? 0) + 1;
     if (res.damageResult.mechDestroyed || res.surplus?.damageResult.mechDestroyed) {
       targetUnit.destroyed = true;
       if (targetUnit.side !== proj.side) s.vp[proj.side] += 2;
@@ -1265,6 +1268,7 @@ export function dispatchGameAction(prev: GameState, action: GameAction): GameSta
         atkUnit.mech = res.updatedAttacker;
         defUnit.mech = res.updatedDefender;
         s.lastCombat = res;
+        s.lastCombatSeq = (s.lastCombatSeq ?? 0) + 1;
 
         if (res.damageResult.mechDestroyed || res.surplus?.damageResult.mechDestroyed) {
           defUnit.destroyed = true;
@@ -1348,6 +1352,7 @@ export function dispatchGameAction(prev: GameState, action: GameAction): GameSta
 
         atkUnit.mech = res.updatedAttacker;
         s.lastCombat = res;
+        s.lastCombatSeq = (s.lastCombatSeq ?? 0) + 1;
         if (res.damageResult.becameDestroyed) {
           defUnit.destroyed = true;
           s.vp[atkUnit.side] += 1;
@@ -1502,6 +1507,7 @@ export function dispatchGameAction(prev: GameState, action: GameAction): GameSta
         });
         target.unit.mech = res.updatedDefender;
         s.lastCombat = res;
+        s.lastCombatSeq = (s.lastCombatSeq ?? 0) + 1;
         if (res.damageResult.mechDestroyed) {
           target.unit.destroyed = true;
           s.vp[droneUnit.side] += 2;

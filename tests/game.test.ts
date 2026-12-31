@@ -230,4 +230,58 @@ describe('6-Phase Round State Machine (Rulebook Ch 3)', () => {
     expect(after.destroyed).toBe(true);
     expect(s.vp.black).toBeGreaterThanOrEqual(2);
   });
+
+  it('increments lastCombatSeq ONLY on real attacks, never on moves/stances/turn-ends', () => {
+    let s = createStarterMatch('alley', 98765);
+    expect(s.lastCombatSeq).toBe(0);
+
+    // Command -> Planning -> Action
+    s = dispatchGameAction(s, { type: 'ISSUE_COMMAND_PASS', side: 'black' });
+    s = dispatchGameAction(s, { type: 'ISSUE_COMMAND_PASS', side: 'white' });
+    const rdl0 = s.units.find((u) => u.side === 'black' && u.kind === 'mech')!;
+    const un0 = s.units.find((u) => u.side === 'white' && u.kind === 'mech')!;
+    s = dispatchGameAction(s, { type: 'SET_TIMING_DIAL', unitId: rdl0.id, timing: 'firing' });
+    s = dispatchGameAction(s, { type: 'LOCK_PLANNING_PHASE' });
+    expect(s.lastCombatSeq).toBe(0);
+
+    // Position rdl0 right next to un0 facing it and fire a real attack
+    s = dispatchGameAction(s, { type: 'GM_MOVE_UNIT', unitId: rdl0.id, dest: { col: un0.pos.col, row: un0.pos.row - 2 } });
+    const active = s.units.find((u) => u.id === s.activeUnitId)!;
+    s = dispatchGameAction(s, { type: 'CHOOSE_STANCE', unitId: active.id, stance: 'offensive' });
+    expect(s.lastCombatSeq).toBe(0);
+
+    const enemy = s.units.find((u) => u.side !== active.side && u.kind === 'mech')!;
+    s = dispatchGameAction(s, { type: 'GM_MOVE_UNIT', unitId: active.id, dest: { col: enemy.pos.col, row: Math.max(0, enemy.pos.row - 2) } });
+    // Find any firing action on active mech
+    let firingSlot: 'leftArm' | 'rightArm' | 'torso' | 'backpack' | null = null;
+    let firingAction = null;
+    for (const sl of ['rightArm', 'leftArm', 'torso', 'backpack'] as const) {
+      const part = active.mech?.parts[sl];
+      const act = part?.card.actions.find((a) => a.type.toLowerCase() === 'firing' && (a.range ?? 0) >= 2);
+      if (act) {
+        firingSlot = sl;
+        firingAction = act;
+        break;
+      }
+    }
+    expect(firingSlot).not.toBeNull();
+    s = dispatchGameAction(s, {
+      type: 'PERFORM_ATTACK_ACTION',
+      unitId: active.id,
+      slot: firingSlot!,
+      action: firingAction!,
+      targetId: enemy.id,
+    });
+    expect(s.lastCombatSeq).toBe(1);
+    expect(s.lastCombat).not.toBeNull();
+
+    // Non-combat actions after the attack must NOT increment lastCombatSeq!
+    s = dispatchGameAction(s, { type: 'END_ACTIVATION' });
+    expect(s.lastCombatSeq).toBe(1);
+    const nextActive = s.units.find((u) => u.id === s.activeUnitId)!;
+    s = dispatchGameAction(s, { type: 'CHOOSE_STANCE', unitId: nextActive.id, stance: 'defensive' });
+    expect(s.lastCombatSeq).toBe(1);
+    s = dispatchGameAction(s, { type: 'CHANGE_FACING', unitId: nextActive.id, facing: 'E' });
+    expect(s.lastCombatSeq).toBe(1);
+  });
 });

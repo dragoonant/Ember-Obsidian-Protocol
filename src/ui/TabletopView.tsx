@@ -55,7 +55,7 @@ import {
   type Side,
 } from '../engine/game';
 import { computeReachableMoves, gridKey, manhattanRange, type Facing, type GridPos } from '../engine/grid';
-import type { ActionCard, AttackResolution, PartSlot, ProjectileCard, Stance, StarterSquad } from '../engine/types';
+import type { ActionCard, PartSlot, ProjectileCard, Stance, StarterSquad } from '../engine/types';
 import { TabletopBoard } from '../scene/TabletopBoard';
 import { ActionAnnouncementOverlay } from './ActionAnnouncementOverlay';
 import { BattlefieldIntelModal } from './BattlefieldIntelModal';
@@ -89,6 +89,10 @@ const STANCE_CARDS: Array<{
     summary: 'Doubles Maneuver range and activates hollow Blue Dodge icons.',
   },
 ];
+
+function makeFreshSeed(): number {
+  return ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) || 1;
+}
 
 function pilotPortraitFor(pilotName?: string): string | null {
   if (!pilotName) return null;
@@ -137,7 +141,7 @@ export function TabletopView({
   );
 
   const [internalState, setInternalState] = useState<GameState>(() =>
-    initialLoad.envelope ? initialLoad.envelope.state : createStarterMatch('alley', 2026, initialMode, 'normal')
+    initialLoad.envelope ? initialLoad.envelope.state : createStarterMatch('alley', makeFreshSeed(), initialMode, 'normal')
   );
   const state = externalState ?? internalState;
 
@@ -167,7 +171,7 @@ export function TabletopView({
       return false;
     }
   });
-  const lastShownCombatRef = useRef<AttackResolution | null>(state.lastCombat ?? null);
+  const lastShownCombatSeqRef = useRef<number>(state.lastCombatSeq ?? 0);
   const combatIdCounterRef = useRef(0);
 
   // Interactive UI selection state
@@ -203,17 +207,20 @@ export function TabletopView({
     }
   };
 
-  // Detect any brand-new combat resolution (player OR AI!) and pop open the animated CombatDiceModal
+  // Detect ONLY genuinely new combat resolutions (via monotonic lastCombatSeq — immune to cloneState!)
   useEffect(() => {
-    if (!state.lastCombat) {
-      lastShownCombatRef.current = null;
+    const seq = state.lastCombatSeq ?? 0;
+    if (!state.lastCombat || seq === 0) {
+      lastShownCombatSeqRef.current = 0;
       return;
     }
-    if (state.lastCombat === lastShownCombatRef.current) return;
-    lastShownCombatRef.current = state.lastCombat;
+    if (seq <= lastShownCombatSeqRef.current) return;
+    lastShownCombatSeqRef.current = seq;
 
     const latestAttackLog =
-      [...state.log].reverse().find((e) => e.kind === 'attack' || e.kind === 'drone') ??
+      [...state.log]
+        .reverse()
+        .find((e) => e.kind === 'attack' || e.kind === 'projectile' || (e.kind === 'drone' && e.weaponKind !== undefined)) ??
       state.log[state.log.length - 1];
     combatIdCounterRef.current += 1;
     setCombatModal({
@@ -226,7 +233,7 @@ export function TabletopView({
       attackerFaction: state.lastCombat.updatedAttacker.faction === 'UN' ? 'UN' : 'RDL',
       defenderFaction: state.lastCombat.updatedDefender.faction === 'UN' ? 'UN' : 'RDL',
     });
-  }, [state.lastCombat, state.log]);
+  }, [state.lastCombatSeq]);
 
   // Deploy custom squad coming from Squad Builder
   useEffect(() => {
@@ -236,8 +243,9 @@ export function TabletopView({
     const blackSq = customDeployedSquad.faction === 'RDL' ? customDeployedSquad : oppSquad;
     const whiteSq = customDeployedSquad.faction === 'UN' ? customDeployedSquad : oppSquad;
     const mode: GameMode = customDeployedSquad.faction === 'RDL' ? 'vs-ai-rdl' : 'vs-ai-un';
-    const fresh = createMatchFromSquads(blackSq, whiteSq, 'alley', Date.now() % 100000, mode, 'normal');
+    const fresh = createMatchFromSquads(blackSq, whiteSq, 'alley', makeFreshSeed(), mode, 'normal');
     clearSavedMatch();
+    lastShownCombatSeqRef.current = 0;
     setInternalState(fresh);
     setHistory([]);
     setSelectedUnitId(fresh.activeUnitId);
@@ -329,7 +337,7 @@ export function TabletopView({
     void audio.playSfx('ui-click');
     const prev = history[history.length - 1];
     const nextHistory = history.slice(0, -1);
-    lastShownCombatRef.current = prev.lastCombat ?? null;
+    lastShownCombatSeqRef.current = prev.lastCombatSeq ?? 0;
     setCombatModal(null);
     setInternalState(prev);
     setHistory(nextHistory);
@@ -339,8 +347,8 @@ export function TabletopView({
   const startFreshMatch = (scenarioId: 'alley' | 'crossroads') => {
     void audio.playSfx('ui-click');
     clearSavedMatch();
-    const fresh = createStarterMatch(scenarioId, Date.now() % 100000, newMode, newDiff);
-    lastShownCombatRef.current = null;
+    const fresh = createStarterMatch(scenarioId, makeFreshSeed(), newMode, newDiff);
+    lastShownCombatSeqRef.current = 0;
     setCombatModal(null);
     setInternalState(fresh);
     setHistory([]);
