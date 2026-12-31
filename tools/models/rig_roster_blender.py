@@ -74,7 +74,8 @@ BIPED_SPECS = {
         },
         'p': dict(
             head_z=0.90, back_y=0.22, chest_x=0.14, arm_z=0.55,
-            x_center=-0.06, shield_L_box=(0.13, -0.25, 0.23, 0.50, 0.18, 1.02),
+            x_center=-0.06, shield_L_box=(0.11, -0.35, 0.23, 0.50, 0.18, 1.02),
+            shield_L_front_box=(-0.03, -0.35, 0.24, 0.50, -0.01, 1.02),
             arm_r_x=-0.31, arm_r_front_y=-0.05, arm_r_front_x=-0.22,
             arm_l_x=0.17, arm_l_zmin=0.23, leg_x_outer=0.24, leg_x_inner=0.03,
             foot_z=0.11, foot_x=0.27, knee_z=0.24, ankle_z=0.09, elbow_z=0.58,
@@ -428,6 +429,9 @@ def rig_biped(unit_key, spec):
     if 'shield_L_box' in P:
         x0, y0, z0, x1, y1, z1 = P['shield_L_box']
         limb[(v_arr[:, 0] >= x0) & (v_arr[:, 0] <= x1) & (y >= y0) & (y <= y1) & (z >= z0) & (z <= z1)] = LIMB_ARM_L
+    if 'shield_L_front_box' in P:
+        x0, y0, z0, x1, y1, z1 = P['shield_L_front_box']
+        limb[(v_arr[:, 0] >= x0) & (v_arr[:, 0] <= x1) & (y >= y0) & (y <= y1) & (z >= z0) & (z <= z1)] = LIMB_ARM_L
 
     # Right arm/rifle below shoulder
     limb[(z < P['arm_z']) & ((x < P['arm_r_x']) | ((x < P['arm_r_front_x']) & (y < P['arm_r_front_y']) & (z >= 0.06)))] = LIMB_ARM_R
@@ -440,6 +444,9 @@ def rig_biped(unit_key, spec):
     # Re-apply tower shield above knee if present
     if 'shield_L_box' in P:
         x0, y0, z0, x1, y1, z1 = P['shield_L_box']
+        limb[(v_arr[:, 0] >= x0) & (v_arr[:, 0] <= x1) & (y >= y0) & (y <= y1) & (z >= z0) & (z <= z1)] = LIMB_ARM_L
+    if 'shield_L_front_box' in P:
+        x0, y0, z0, x1, y1, z1 = P['shield_L_front_box']
         limb[(v_arr[:, 0] >= x0) & (v_arr[:, 0] <= x1) & (y >= y0) & (y <= y1) & (z >= z0) & (z <= z1)] = LIMB_ARM_L
 
     # Feet applied LAST so outer claws NEVER get pulled by arms!
@@ -578,8 +585,100 @@ def rig_biped(unit_key, spec):
         vg = body.vertex_groups.new(name=name)
         for i in np.nonzero(weights[:, j] > 0.005)[0]:
             vg.add([int(i)], float(weights[i, j]), 'REPLACE')
-    body.parent = arm
-    body.modifiers.new('rig', 'ARMATURE').object = arm
+
+    # ---- Split into 5 Modular Magnetic Ember PartSlots (part_torso, part_backpack, part_leftArm, part_rightArm, part_chassis)
+    pack_y = P.get('pack_y', max(0.08, P['back_y'] - 0.04))
+    poly_slot = {}
+    for p in body.data.polygons:
+        vs = list(p.vertices)
+        ls = [int(limb[vi]) for vi in vs]
+        cx_p = float(v_arr[vs, 0].mean()) - xc
+        cy_p = float(v_arr[vs, 1].mean())
+        cz_p = float(v_arr[vs, 2].mean())
+        # Majority limb determines arm/chassis vs body
+        cnt = np.bincount(ls, minlength=5)
+        maj = int(cnt.argmax())
+        if maj == 1:
+            poly_slot[p.index] = 'part_rightArm'
+        elif maj == 2:
+            poly_slot[p.index] = 'part_leftArm'
+        elif maj in (3, 4):
+            poly_slot[p.index] = 'part_chassis'
+        else:
+            is_pack = (cy_p >= pack_y and cz_p >= P['arm_z'])
+            if unit_key == '1_rdl_command' and cz_p >= 0.87 and cx_p < 0.03:
+                is_pack = True  # Dorsal quad missile pod
+            elif unit_key == '3_rdl_railstriker' and cz_p >= 0.85:
+                is_pack = True  # Dorsal antenna masts
+            elif unit_key == '6_un_marksman' and cz_p >= 0.82:
+                is_pack = True  # Shoulder rail cannon
+            elif unit_key == '7_un_breacher' and cy_p >= 0.10 and cz_p >= 0.35:
+                is_pack = True  # Rear waist thruster canisters
+            poly_slot[p.index] = 'part_backpack' if is_pack else 'part_torso'
+
+    part_counts = {}
+    for slot_name in ('part_torso', 'part_backpack', 'part_leftArm', 'part_rightArm', 'part_chassis'):
+        keep_indices = {pi for pi, sn in poly_slot.items() if sn == slot_name}
+        if not keep_indices:
+            continue
+        dup = body.copy()
+        dup.data = body.data.copy()
+        dup.name = slot_name
+        bpy.context.scene.collection.objects.link(dup)
+
+        bm = bmesh.new()
+        bm.from_mesh(dup.data)
+        bm.faces.ensure_lookup_table()
+        del_faces = [f for f in bm.faces if f.index not in keep_indices]
+        if del_faces:
+            bmesh.ops.delete(bm, geom=del_faces, context='FACES')
+        loose = [v for v in bm.verts if not v.link_faces]
+        if loose:
+            bmesh.ops.delete(bm, geom=loose, context='VERTS')
+        bm.to_mesh(dup.data)
+        bm.free()
+        dup.data.update()
+
+        dup.parent = arm
+        dup.modifiers.new('rig', 'ARMATURE').object = arm
+        part_counts[slot_name] = len(dup.data.polygons)
+
+    # Remove original unsplit body mesh so zero duplicate geometry is exported
+    bpy.data.objects.remove(body, do_unlink=True)
+    print(f"  [parts] modular split: {part_counts}")
+
+    # ---- Create 3 Recessed Dark Gunmetal Magnetic Socket Caps (revealed only when that part is blown off!)
+    sock_mat = bpy.data.materials.new('MagneticSocketMat')
+    sock_mat.use_nodes = True
+    bsdf = sock_mat.node_tree.nodes.get('Principled BSDF')
+    if bsdf:
+        bsdf.inputs['Base Color'].default_value = (0.09, 0.10, 0.12, 1.0)
+        bsdf.inputs['Metallic'].default_value = 0.85
+        bsdf.inputs['Roughness'].default_value = 0.42
+
+    def add_socket_cap(sock_name, center, axis_rot, radius=0.045, depth=0.028):
+        me = bpy.data.meshes.new(sock_name)
+        bm = bmesh.new()
+        bmesh.ops.create_cone(
+            bm, cap_ends=True, cap_tris=True, segments=16,
+            radius1=radius, radius2=radius * 0.78, depth=depth
+        )
+        bm.transform(Matrix.Translation(center) @ axis_rot)
+        bm.to_mesh(me)
+        bm.free()
+        obj = bpy.data.objects.new(sock_name, me)
+        obj.data.materials.append(sock_mat)
+        bpy.context.scene.collection.objects.link(obj)
+        vg = obj.vertex_groups.new(name='chest')
+        vg.add(list(range(len(me.vertices))), 1.0, 'REPLACE')
+        obj.parent = arm
+        obj.modifiers.new('rig', 'ARMATURE').object = arm
+
+    sL = J('shoulder_L')
+    sR = J('shoulder_R')
+    add_socket_cap('socket_leftArm',  Vector((sL.x - 0.02, sL.y, sL.z)), Matrix.Rotation(math.radians(90), 4, 'Y'), 0.046, 0.032)
+    add_socket_cap('socket_rightArm', Vector((sR.x + 0.02, sR.y, sR.z)), Matrix.Rotation(math.radians(-90), 4, 'Y'), 0.046, 0.032)
+    add_socket_cap('socket_backpack', Vector((xc, pack_y - 0.015, 0.72)), Matrix.Rotation(math.radians(90), 4, 'X'), 0.062, 0.028)
 
     # Author fluid, weight-shifted heavy industrial animations!
     rot, build_clip = make_animator(arm, arm_data, 'pelvis')

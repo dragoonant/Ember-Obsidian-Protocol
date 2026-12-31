@@ -1,4 +1,4 @@
 export const RELEASE = {
-  version: '1.2.3',
-  title: 'High-Visibility 3D Unit Selection Beacons & Camera Center',
+  version: '1.3.0',
+  title: 'Magnetic Blown-Off Mech Parts, Socket Sparks & Physics Debris',
 } as const;
