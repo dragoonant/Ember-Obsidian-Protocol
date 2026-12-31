@@ -1,5 +1,5 @@
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer, OrbitControls, useGLTF } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
@@ -634,6 +634,129 @@ function TacticalLaser({ from, to }: { from: GridPos; to: GridPos }) {
   );
 }
 
+/**
+ * Smooth 60fps keyboard camera controls over the 3D lunar battlefield:
+ * - WASD / Arrow keys: camera-relative horizontal pan (speed scales with zoom, clamped to board bounds).
+ * - Q / E: smooth camera yaw rotation around current orbit target.
+ * - Ignores keystrokes when focused on form fields or when modifier keys (Ctrl/Meta/Alt) are held.
+ */
+function KeyboardCameraRig({ controlsRef }: { controlsRef: React.RefObject<OrbitControlsImpl | null> }) {
+  const { camera } = useThree();
+  const keysRef = useRef<Set<string>>(new Set());
+  const forwardRef = useRef(new THREE.Vector3());
+  const rightRef = useRef(new THREE.Vector3());
+  const moveRef = useRef(new THREE.Vector3());
+  const offsetRef = useRef(new THREE.Vector3());
+  const upRef = useRef(new THREE.Vector3(0, 1, 0));
+
+  useEffect(() => {
+    const isEditable = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isEditable(e.target)) return;
+      const code = e.code;
+      if (
+        code === 'KeyW' ||
+        code === 'KeyA' ||
+        code === 'KeyS' ||
+        code === 'KeyD' ||
+        code === 'KeyQ' ||
+        code === 'KeyE' ||
+        code === 'ArrowUp' ||
+        code === 'ArrowDown' ||
+        code === 'ArrowLeft' ||
+        code === 'ArrowRight'
+      ) {
+        if (code.startsWith('Arrow')) e.preventDefault();
+        keysRef.current.add(code);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.code);
+    };
+
+    const onBlur = () => {
+      keysRef.current.clear();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
+  useFrame((_, delta) => {
+    const keys = keysRef.current;
+    const controls = controlsRef.current;
+    if (keys.size === 0 || !controls) return;
+
+    const dt = Math.min(delta, 0.05);
+
+    // 1. Camera-relative horizontal pan (WASD + Arrow keys)
+    const fwdInput = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+    const rightInput = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+
+    let changed = false;
+    if (fwdInput !== 0 || rightInput !== 0) {
+      camera.getWorldDirection(forwardRef.current);
+      forwardRef.current.y = 0;
+      if (forwardRef.current.lengthSq() > 1e-6) {
+        forwardRef.current.normalize();
+      } else {
+        forwardRef.current.set(0, 0, -1);
+      }
+      rightRef.current.crossVectors(forwardRef.current, upRef.current).normalize();
+
+      moveRef.current
+        .set(0, 0, 0)
+        .addScaledVector(forwardRef.current, fwdInput)
+        .addScaledVector(rightRef.current, rightInput);
+      if (moveRef.current.lengthSq() > 1) moveRef.current.normalize();
+
+      const dist = camera.position.distanceTo(controls.target);
+      const speed = Math.max(9, dist * 0.68);
+      moveRef.current.multiplyScalar(speed * dt);
+
+      const nextX = THREE.MathUtils.clamp(controls.target.x + moveRef.current.x, -14, 14);
+      const nextZ = THREE.MathUtils.clamp(controls.target.z + moveRef.current.z, -14, 14);
+      const dx = nextX - controls.target.x;
+      const dz = nextZ - controls.target.z;
+
+      if (Math.abs(dx) > 1e-6 || Math.abs(dz) > 1e-6) {
+        controls.target.x = nextX;
+        controls.target.z = nextZ;
+        camera.position.x += dx;
+        camera.position.z += dz;
+        changed = true;
+      }
+    }
+
+    // 2. Smooth Q/E yaw rotation around current orbit target
+    const rotInput = (keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0);
+    if (rotInput !== 0) {
+      offsetRef.current.copy(camera.position).sub(controls.target);
+      offsetRef.current.applyAxisAngle(upRef.current, rotInput * 1.45 * dt);
+      camera.position.copy(controls.target).add(offsetRef.current);
+      changed = true;
+    }
+
+    if (changed) {
+      controls.update();
+    }
+  });
+
+  return null;
+}
+
 export function TabletopBoard({
   state,
   selectedUnitId,
@@ -727,7 +850,9 @@ export function TabletopBoard({
       <div className="pointer-events-none absolute left-3 top-[68px] z-10 hidden xl:flex items-center gap-2 rounded-lg border border-zinc-800/70 bg-zinc-950/75 px-2.5 py-1 text-[10px] text-zinc-400 backdrop-blur">
         <span>Click tile to pick</span>
         <span>•</span>
-        <span>Right-drag: Rotate</span>
+        <span>WASD/Arrows: Pan</span>
+        <span>•</span>
+        <span>Q/E or Right-drag: Rotate</span>
         <span>•</span>
         <span>{hasMiddleBtn ? 'Middle-drag: Pan' : 'Middle/Left-drag: Pan'}</span>
         <span>•</span>
@@ -915,6 +1040,7 @@ export function TabletopBoard({
             TWO: THREE.TOUCH.DOLLY_ROTATE,
           }}
         />
+        <KeyboardCameraRig controlsRef={controlsRef} />
       </Canvas>
     </div>
   );
