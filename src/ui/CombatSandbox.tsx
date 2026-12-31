@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, Crosshair, Dices, Radio, ShieldAlert, Swords } from 'lucide-react';
 import { audio } from '../audio/audio';
 import {
@@ -20,6 +20,7 @@ import type {
   Stance,
 } from '../engine/types';
 import { DioramaPreview } from '../scene/DioramaPreview';
+import type { UnitAnimTrigger } from '../scene/MechMiniature';
 import { DiceTray } from './DiceTray';
 import { MechSheetCard } from './MechSheetCard';
 import { TacticalTooltip } from './TacticalTooltip';
@@ -54,8 +55,23 @@ export function CombatSandbox() {
   const [ewStrengthBonus, setEwStrengthBonus] = useState(0);
   const [ewResult, setEwResult] = useState<EWCounterRollResult | null>(null);
 
-  // Combat results
+  // Combat results & post-dice animation staging (dice roll FIRST, then firing + damage animations!)
   const [lastResult, setLastResult] = useState<AttackResolution | null>(null);
+  const [isRollingDice, setIsRollingDice] = useState(false);
+  const [attackerAnim, setAttackerAnim] = useState<UnitAnimTrigger | null>(null);
+  const [showLaserBurst, setShowLaserBurst] = useState(false);
+  const [defenderImpactFlash, setDefenderImpactFlash] = useState(false);
+  const animSeqRef = useRef(0);
+  const timersRef = useRef<number[]>([]);
+
+  const clearLabTimers = () => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => clearLabTimers();
+  }, []);
 
   const attackKind: AttackKind = useMemo(() => {
     if (!chosenAction) return 'firing';
@@ -108,7 +124,13 @@ export function CombatSandbox() {
   ]);
 
   const handleRollAttack = () => {
-    if (!chosenAction) return;
+    if (!chosenAction || isRollingDice) return;
+    clearLabTimers();
+    setIsRollingDice(true);
+    setShowLaserBurst(false);
+    setDefenderImpactFlash(false);
+    void audio.playSfx('ui-click');
+
     const res = resolveAttack({
       kind: attackKind,
       attacker,
@@ -123,7 +145,6 @@ export function CombatSandbox() {
       attackerFocusIndices: attackerAutoFocus ? 'auto' : undefined,
       defenderFocusIndices: defenderAutoFocus ? 'auto' : undefined,
     });
-    setLastResult(res);
     const actName = chosenAction.action.name.toLowerCase();
     const sfxKind =
       attackKind === 'melee'
@@ -131,14 +152,39 @@ export function CombatSandbox() {
         : actName.includes('railgun') || actName.includes('sniper')
           ? 'railgun'
           : 'rifle';
-    void audio.playSfx(sfxKind);
-    window.setTimeout(() => {
+    const shouldAutoCommit = autoCommitDamage;
+    const clip: 'Shoot' | 'Melee' = attackKind === 'melee' ? 'Melee' : 'Shoot';
+
+    // Beat 1 (480ms): Dice settle and reveal outcome
+    const tDice = window.setTimeout(() => {
+      setIsRollingDice(false);
+      setLastResult(res);
+    }, 480);
+
+    // Beat 2 (540ms): After dice reveal, attacker plays 3D Shoot/Melee animation + tracer beam + weapon SFX
+    const tFire = window.setTimeout(() => {
+      animSeqRef.current += 1;
+      setAttackerAnim({ clip, seq: animSeqRef.current });
+      setShowLaserBurst(true);
+      void audio.playSfx(sfxKind);
+    }, 540);
+
+    // Beat 3 (860ms): Impact SFX + defender flash + blown-off magnetic part / damage reveal
+    const tImpact = window.setTimeout(() => {
       void audio.playSfx(res.offsets.penetration ? 'penetration' : 'armor-block');
-    }, 240);
-    if (autoCommitDamage) {
-      setAttacker(res.updatedAttacker);
-      setDefender(res.updatedDefender);
-    }
+      setDefenderImpactFlash(res.offsets.penetration);
+      if (shouldAutoCommit) {
+        setAttacker(res.updatedAttacker);
+        setDefender(res.updatedDefender);
+      }
+    }, 860);
+
+    const tCleanup = window.setTimeout(() => {
+      setShowLaserBurst(false);
+      setDefenderImpactFlash(false);
+    }, 1450);
+
+    timersRef.current = [tDice, tFire, tImpact, tCleanup];
   };
 
   const handleCommitResult = () => {
@@ -165,8 +211,10 @@ export function CombatSandbox() {
         attacker={attacker}
         defender={defender}
         targetedSlot={lastResult?.targetSlot ?? (snipeSlot || null)}
-        showLaser={Boolean(lastResult && activeTab === 'combat')}
+        attackerAnim={attackerAnim}
+        showLaser={showLaserBurst && activeTab === 'combat'}
         laserPenetrated={Boolean(lastResult?.offsets.penetration)}
+        impactFlash={defenderImpactFlash}
       />
 
       {/* Main 3-Column Tactical Layout */}
@@ -400,9 +448,11 @@ export function CombatSandbox() {
                 <div className="flex gap-2">
                   <button
                     onClick={handleRollAttack}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-amber-600 to-red-600 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-lg shadow-red-950/50 hover:from-amber-500 hover:to-red-500 active:scale-[0.99] transition"
+                    disabled={isRollingDice}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-amber-600 to-red-600 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-lg shadow-red-950/50 hover:from-amber-500 hover:to-red-500 active:scale-[0.99] disabled:opacity-70 transition"
                   >
-                    <Dices className="h-4 w-4" /> Resolve Attack Roll
+                    <Dices className={`h-4 w-4 ${isRollingDice ? 'animate-spin' : ''}`} />
+                    {isRollingDice ? 'Rolling d8 Dice...' : 'Resolve Attack Roll'}
                   </button>
                   {lastResult && !autoCommitDamage && (
                     <button

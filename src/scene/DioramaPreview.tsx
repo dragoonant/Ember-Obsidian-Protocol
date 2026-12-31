@@ -1,9 +1,9 @@
-import { Component, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer, OrbitControls, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import type { CombatantMech, PartSlot } from '../engine/types';
-import { MechMiniature } from './MechMiniature';
+import { MechMiniature, type UnitAnimTrigger } from './MechMiniature';
 import { modelUrl, type ModelSlug } from './models';
 import { smoothNormals } from './smoothNormals';
 
@@ -11,8 +11,10 @@ interface DioramaPreviewProps {
   attacker: CombatantMech;
   defender: CombatantMech;
   targetedSlot?: PartSlot | null;
+  attackerAnim?: UnitAnimTrigger | null;
   showLaser?: boolean;
   laserPenetrated?: boolean;
+  impactFlash?: boolean;
 }
 
 class StripErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -162,21 +164,35 @@ function LunarDioramaStrip() {
   );
 }
 
-/** Targeting laser / tracer beam between Attacker and Defender. */
+/** Animated kinetic tracer burst between Attacker and Defender (fades cleanly after shot!). */
 function TargetingBeam({ penetrated }: { penetrated: boolean }) {
-  const geo = useMemo(() => {
-    const pts = [new THREE.Vector3(-1.35, 1.4, 0), new THREE.Vector3(1.55, 1.42, 0)];
-    return new THREE.BufferGeometry().setFromPoints(pts);
-  }, []);
+  const beamRef = useRef<THREE.Mesh>(null);
+  const muzzleRef = useRef<THREE.Mesh>(null);
+  const startedAtRef = useRef<number>(performance.now());
+
+  useFrame(() => {
+    const p = Math.min(1, (performance.now() - startedAtRef.current) / 680);
+    if (beamRef.current) {
+      const mat = beamRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.max(0, (1 - p) * (penetrated ? 0.92 : 0.65));
+    }
+    if (muzzleRef.current) {
+      const s = Math.max(0.01, (1 - p * 1.6) * 1.25);
+      muzzleRef.current.scale.setScalar(s);
+      const mat = muzzleRef.current.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.max(0, 1 - p * 1.6);
+    }
+  });
 
   return (
     <group>
-      <lineSegments geometry={geo}>
-        <lineBasicMaterial color={penetrated ? '#ef4444' : '#f59e0b'} transparent opacity={0.9} />
-      </lineSegments>
-      <mesh position={[0.1, 1.41, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[penetrated ? 0.032 : 0.018, penetrated ? 0.032 : 0.018, 2.9, 8]} />
-        <meshBasicMaterial color={penetrated ? '#f97316' : '#fbbf24'} transparent opacity={penetrated ? 0.8 : 0.48} />
+      <mesh ref={muzzleRef} position={[-1.35, 1.4, 0]}>
+        <sphereGeometry args={[0.24, 12, 12]} />
+        <meshBasicMaterial color="#fef08a" transparent opacity={0.95} fog={false} />
+      </mesh>
+      <mesh ref={beamRef} position={[0.1, 1.41, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[penetrated ? 0.048 : 0.028, penetrated ? 0.048 : 0.028, 2.9, 8]} />
+        <meshBasicMaterial color={penetrated ? '#f97316' : '#fbbf24'} transparent opacity={0.85} fog={false} />
       </mesh>
     </group>
   );
@@ -186,8 +202,10 @@ export function DioramaPreview({
   attacker,
   defender,
   targetedSlot = null,
+  attackerAnim = null,
   showLaser = false,
   laserPenetrated = false,
+  impactFlash = false,
 }: DioramaPreviewProps) {
   return (
     <div className="relative h-72 w-full overflow-hidden rounded-xl border border-zinc-800 bg-[#14161c] shadow-2xl">
@@ -239,17 +257,22 @@ export function DioramaPreview({
 
         <LunarDioramaStrip />
 
-        <MechMiniature mech={attacker} position={[-2.1, 0, 0]} rotationY={Math.PI / 2} />
+        <MechMiniature
+          mech={attacker}
+          position={[-2.1, 0, 0]}
+          rotationY={Math.PI / 2}
+          actionTrigger={attackerAnim}
+        />
 
         <MechMiniature
           mech={defender}
           position={[2.1, 0, 0]}
           rotationY={-Math.PI / 2}
           highlightedSlot={targetedSlot}
-          impactFlash={showLaser && laserPenetrated}
+          impactFlash={impactFlash}
         />
 
-        {showLaser && <TargetingBeam penetrated={laserPenetrated} />}
+        {showLaser && <TargetingBeam key={attackerAnim?.seq ?? 0} penetrated={laserPenetrated} />}
 
         <ContactShadows position={[0, 0.02, 0]} opacity={0.5} scale={12} blur={1.6} far={3} />
         <OrbitControls

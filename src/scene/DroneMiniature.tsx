@@ -12,6 +12,7 @@ interface DroneMiniatureProps {
   unit: BoardUnit;
   position: [number, number, number];
   isSelected?: boolean;
+  forceDeath?: boolean;
   actionTrigger?: UnitAnimTrigger | null;
 }
 
@@ -28,6 +29,7 @@ class DroneErrorBoundary extends Component<{ fallback: ReactNode; children: Reac
 function SculptedDroneMesh({
   slug,
   damaged,
+  forceDeath,
   isFlying,
   hoverHeight,
   isWalkingRef,
@@ -35,6 +37,7 @@ function SculptedDroneMesh({
 }: {
   slug: ModelSlug;
   damaged: boolean;
+  forceDeath: boolean;
   isFlying: boolean;
   hoverHeight: number;
   isWalkingRef: React.MutableRefObject<boolean>;
@@ -122,7 +125,7 @@ function SculptedDroneMesh({
     if (currentClipRef.current === name && !once) return;
     const prev = actions[currentClipRef.current];
     next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
-    next.clampWhenFinished = false;
+    next.clampWhenFinished = name === 'Death';
     next.reset().fadeIn(duration).play();
     if (prev && prev !== next) prev.fadeOut(duration);
     currentClipRef.current = name;
@@ -140,6 +143,10 @@ function SculptedDroneMesh({
   useFrame((_, delta) => {
     if (mixerRef.current) {
       mixerRef.current.update(Math.min(delta, 0.05));
+    }
+    if (forceDeath) {
+      fadeTo('Death', 0.18, true);
+      return;
     }
     if (performance.now() < oneShotUntilRef.current) return;
     if (isWalkingRef.current) {
@@ -162,12 +169,23 @@ function SculptedDroneMesh({
  * - Ground quadrupeds (RDL Hyena, UN Tarantula) stand flush on beveled 50mm scenic tabletop bases.
  * - KB Rule 25: Carries ZERO pointer handlers so clicks always pass through to ground tiles.
  */
-export function DroneMiniature({ unit, position, isSelected = false, actionTrigger = null }: DroneMiniatureProps) {
+export function DroneMiniature({
+  unit,
+  position,
+  isSelected = false,
+  forceDeath = false,
+  actionTrigger = null,
+}: DroneMiniatureProps) {
   const outerRef = useRef<THREE.Group>(null);
   const isWalkingRef = useRef(false);
   const initializedPosRef = useRef(false);
 
   const rotY = facingToRadians(unit.facing);
+  const targetPosRef = useRef<[number, number, number]>(position);
+  const targetRotYRef = useRef<number>(rotY);
+  targetPosRef.current = position;
+  targetRotYRef.current = rotY;
+
   const slug = useMemo(
     () => resolveDroneModelSlug(unit.drone?.name ?? unit.callsign, unit.faction, unit.isFlying),
     [unit.drone?.name, unit.callsign, unit.faction, unit.isFlying]
@@ -183,31 +201,45 @@ export function DroneMiniature({ unit, position, isSelected = false, actionTrigg
 
   useFrame((_, delta) => {
     if (!outerRef.current) return;
+    const [tx, ty, tz] = targetPosRef.current;
+    const finalRotY = targetRotYRef.current;
     if (!initializedPosRef.current) {
-      outerRef.current.position.set(position[0], position[1], position[2]);
-      outerRef.current.rotation.y = rotY;
+      outerRef.current.position.set(tx, ty, tz);
+      outerRef.current.rotation.y = finalRotY;
       initializedPosRef.current = true;
     } else {
       const dt = Math.min(delta, 0.05);
-      const target = new THREE.Vector3(position[0], position[1], position[2]);
-      const dist = outerRef.current.position.distanceTo(target);
+      const cur = outerRef.current.position;
+      const dx = tx - cur.x;
+      const dy = ty - cur.y;
+      const dz = tz - cur.z;
+      const dist = Math.hypot(dx, dy, dz);
+      let desiredRotY = finalRotY;
       if (dist > 0.04) {
         isWalkingRef.current = true;
-        const step = Math.min(dist, dt * 6.8);
-        outerRef.current.position.lerp(target, step / dist);
+        const step = Math.min(dist, dt * 5.4);
+        const ratio = step / dist;
+        cur.x += dx * ratio;
+        cur.y += dy * ratio;
+        cur.z += dz * ratio;
+        if (Math.hypot(dx, dz) > 0.08) {
+          desiredRotY = Math.atan2(dx, dz);
+        }
       } else {
-        outerRef.current.position.copy(target);
+        cur.set(tx, ty, tz);
         isWalkingRef.current = false;
       }
-      let diff = rotY - outerRef.current.rotation.y;
+      let diff = desiredRotY - outerRef.current.rotation.y;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       outerRef.current.rotation.y += diff * Math.min(1, dt * 10);
     }
   });
 
+  // NOTE: Do NOT pass `position` or `rotation` props to <group ref={outerRef}> —
+  // R3F would teleport the drone before useFrame can play Walk / Flight movement!
   return (
-    <group ref={outerRef} position={position} rotation={[0, rotY, 0]}>
+    <group ref={outerRef}>
       {unit.isFlying ? (
         <>
           {/* Clear Acrylic Tabletop Flight Base + Stem for flying UN Raven */}
@@ -248,7 +280,8 @@ export function DroneMiniature({ unit, position, isSelected = false, actionTrigg
         <Suspense fallback={null}>
           <SculptedDroneMesh
             slug={slug}
-            damaged={Boolean(unit.droneDamaged)}
+            damaged={Boolean(unit.droneDamaged || forceDeath)}
+            forceDeath={forceDeath}
             isFlying={unit.isFlying}
             hoverHeight={hoverHeight}
             isWalkingRef={isWalkingRef}

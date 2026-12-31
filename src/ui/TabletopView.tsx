@@ -56,7 +56,7 @@ import {
 } from '../engine/game';
 import { computeReachableMoves, gridKey, manhattanRange, type Facing, type GridPos } from '../engine/grid';
 import type { ActionCard, PartSlot, ProjectileCard, Stance, StarterSquad } from '../engine/types';
-import { TabletopBoard } from '../scene/TabletopBoard';
+import { TabletopBoard, type StagedAnimTrigger, type StagedVfxBurst } from '../scene/TabletopBoard';
 import { ActionAnnouncementOverlay } from './ActionAnnouncementOverlay';
 import { BattlefieldIntelModal } from './BattlefieldIntelModal';
 import { CombatDiceModal, type CombatModalPayload } from './CombatDiceModal';
@@ -213,8 +213,14 @@ export function TabletopView({
   const [logOpen, setLogOpen] = useState(false);
   const [gmOpen, setGmOpen] = useState(false);
 
-  // Combat Dice Modal state (shows animated d8 rolls center-stage!)
+  // Combat Dice Modal & Post-Dice 3D Reveal Staging (so firing/damage NEVER spoils the dice roll!)
   const [combatModal, setCombatModal] = useState<CombatModalPayload | null>(null);
+  const [preCombatVisualState, setPreCombatVisualState] = useState<GameState | null>(null);
+  const [stagedAnimTrigger, setStagedAnimTrigger] = useState<StagedAnimTrigger | null>(null);
+  const [stagedVfx, setStagedVfx] = useState<StagedVfxBurst | null>(null);
+  const [impactUnitId, setImpactUnitId] = useState<string | null>(null);
+  const [impactSlot, setImpactSlot] = useState<PartSlot | null>(null);
+  const [isRevealingCombat, setIsRevealingCombat] = useState(false);
   const [autoAdvanceDice, setAutoAdvanceDice] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('eop-dice-autoadvance') === '1';
@@ -223,7 +229,28 @@ export function TabletopView({
     }
   });
   const lastShownCombatSeqRef = useRef<number>(state.lastCombatSeq ?? 0);
+  const prevStateRef = useRef<GameState>(state);
   const combatIdCounterRef = useRef(0);
+  const vfxSeqRef = useRef(0);
+  const revealTimersRef = useRef<number[]>([]);
+  const pendingRevealRef = useRef<{
+    actorId?: string;
+    targetId?: string;
+    fromPos?: GridPos;
+    toPos?: GridPos;
+    weaponKind: string;
+    penetrated: boolean;
+    targetSlot: PartSlot;
+  } | null>(null);
+
+  const clearRevealTimers = () => {
+    revealTimersRef.current.forEach((id) => window.clearTimeout(id));
+    revealTimersRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => clearRevealTimers();
+  }, []);
 
   // Interactive UI selection state
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(state.activeUnitId);
@@ -266,6 +293,9 @@ export function TabletopView({
   // Detect ONLY genuinely new combat resolutions (via monotonic lastCombatSeq — immune to cloneState!)
   useEffect(() => {
     const seq = state.lastCombatSeq ?? 0;
+    const prevSnapshot = prevStateRef.current;
+    prevStateRef.current = state;
+
     if (!state.lastCombat || seq === 0) {
       lastShownCombatSeqRef.current = 0;
       return;
@@ -273,11 +303,27 @@ export function TabletopView({
     if (seq <= lastShownCombatSeqRef.current) return;
     lastShownCombatSeqRef.current = seq;
 
+    // Hold the pre-combat visual board state until AFTER the player finishes watching the dice roll!
+    if ((prevSnapshot.lastCombatSeq ?? 0) < seq) {
+      setPreCombatVisualState((existing) => existing ?? prevSnapshot);
+    }
+
     const latestAttackLog =
       [...state.log]
         .reverse()
         .find((e) => e.kind === 'attack' || e.kind === 'projectile' || (e.kind === 'drone' && e.weaponKind !== undefined)) ??
       state.log[state.log.length - 1];
+
+    pendingRevealRef.current = {
+      actorId: latestAttackLog?.actorId,
+      targetId: latestAttackLog?.targetId ?? state.lastCombat.updatedDefender.id,
+      fromPos: latestAttackLog?.fromPos,
+      toPos: latestAttackLog?.toPos,
+      weaponKind: latestAttackLog?.weaponKind ?? (state.lastCombat.kind === 'melee' ? 'melee' : 'rifle'),
+      penetrated: state.lastCombat.offsets.penetration,
+      targetSlot: state.lastCombat.targetSlot,
+    };
+
     combatIdCounterRef.current += 1;
     setCombatModal({
       id: combatIdCounterRef.current,
@@ -288,8 +334,74 @@ export function TabletopView({
       defenderName: state.lastCombat.updatedDefender.callsign,
       attackerFaction: state.lastCombat.updatedAttacker.faction === 'UN' ? 'UN' : 'RDL',
       defenderFaction: state.lastCombat.updatedDefender.faction === 'UN' ? 'UN' : 'RDL',
+      isReplay: false,
     });
-  }, [state.lastCombatSeq]);
+  }, [state]);
+
+  // Dismiss CombatDiceModal → play Firing animation + Tracer Beam + Impact SFX + Blown-Off Limb/Death on unobstructed 3D board!
+  const handleDismissCombatModal = () => {
+    const activeModal = combatModal;
+    setCombatModal(null);
+    if (!activeModal || activeModal.isReplay) return;
+
+    const reveal = pendingRevealRef.current;
+    pendingRevealRef.current = null;
+    clearRevealTimers();
+
+    if (!reveal) {
+      setPreCombatVisualState(null);
+      return;
+    }
+
+    setIsRevealingCombat(true);
+
+    // Beat 1 (t = 0ms): Play firing / melee 3D animation, weapon SFX, and kinetic tracer beam
+    const w = reveal.weaponKind;
+    if (w === 'railgun') void audio.playSfx('railgun');
+    else if (w === 'melee') void audio.playSfx('melee');
+    else if (w === 'explosion') void audio.playSfx('explosion');
+    else void audio.playSfx('rifle');
+
+    vfxSeqRef.current += 1;
+    const burstSeq = vfxSeqRef.current;
+    if (reveal.actorId) {
+      setStagedAnimTrigger({
+        unitId: reveal.actorId,
+        clip: w === 'melee' ? 'Melee' : 'Shoot',
+        seq: burstSeq,
+      });
+    }
+    if (reveal.fromPos && reveal.toPos) {
+      setStagedVfx({
+        seq: burstSeq,
+        fromPos: reveal.fromPos,
+        toPos: reveal.toPos,
+        weaponKind: w,
+        penetrated: reveal.penetrated,
+      });
+    }
+
+    // Beat 2 (t = 340ms): Reveal post-combat damage, blown-off magnetic limbs, sockets sparks, or Death collapse + impact SFX!
+    const tImpact = window.setTimeout(() => {
+      setPreCombatVisualState(null);
+      void audio.playSfx(reveal.penetrated ? 'penetration' : 'armor-block');
+      if (reveal.targetId) {
+        setImpactUnitId(reveal.targetId);
+        setImpactSlot(reveal.targetSlot);
+      }
+    }, 340);
+
+    const tClearFlash = window.setTimeout(() => {
+      setImpactUnitId(null);
+      setImpactSlot(null);
+    }, 1050);
+
+    const tDone = window.setTimeout(() => {
+      setIsRevealingCombat(false);
+    }, 1350);
+
+    revealTimersRef.current = [tImpact, tClearFlash, tDone];
+  };
 
   // Deploy custom squad coming from Squad Builder
   useEffect(() => {
@@ -301,6 +413,12 @@ export function TabletopView({
     const mode: GameMode = customDeployedSquad.faction === 'RDL' ? 'vs-ai-rdl' : 'vs-ai-un';
     const fresh = createMatchFromSquads(blackSq, whiteSq, 'alley', makeFreshSeed(), mode, 'normal');
     clearSavedMatch();
+    clearRevealTimers();
+    pendingRevealRef.current = null;
+    setPreCombatVisualState(null);
+    setIsRevealingCombat(false);
+    setImpactUnitId(null);
+    setImpactSlot(null);
     lastShownCombatSeqRef.current = 0;
     setInternalState(fresh);
     setHistory([]);
@@ -325,7 +443,14 @@ export function TabletopView({
     if (next === state) return;
     const prevSeq = state.log.length > 0 ? state.log[state.log.length - 1].seq : 0;
     const newEntries = next.log.filter((e) => e.seq > prevSeq);
-    if (onAudioEvent && newEntries.length > 0) {
+    const triggersCombatModal = (next.lastCombatSeq ?? 0) > (state.lastCombatSeq ?? 0);
+
+    if (triggersCombatModal) {
+      // Freeze the pre-combat 3D board immediately in the same render so no part pops off behind the dice modal!
+      clearRevealTimers();
+      setPreCombatVisualState(state);
+      setIsRevealingCombat(false);
+    } else if (onAudioEvent && newEntries.length > 0) {
       onAudioEvent(newEntries[newEntries.length - 1]);
     } else if (recordHistory) {
       void audio.playSfx('ui-click');
@@ -363,18 +488,20 @@ export function TabletopView({
     return false;
   }, [aiSide, state]);
 
-  // Automatic Tactical AI turn driver (PAUSES cleanly while CombatDiceModal is open so player never misses a roll!)
+  // Automatic Tactical AI turn driver (PAUSES cleanly while CombatDiceModal is open OR post-dice 3D animations are playing!)
   useEffect(() => {
-    if (!isAiTurn || !aiSide || combatModal !== null) return;
+    if (!isAiTurn || !aiSide || combatModal !== null || isRevealingCombat) return;
+    const latestEntry = state.log[state.log.length - 1];
+    const delayMs = latestEntry?.kind === 'move' ? 1150 : 680;
     const timer = window.setTimeout(() => {
       const act = chooseAiAction(state, aiSide, state.aiDifficulty);
       if (act) {
         const next = dispatchGameAction(state, act);
         commitState(next, false);
       }
-    }, 680);
+    }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [isAiTurn, aiSide, state, combatModal]);
+  }, [isAiTurn, aiSide, state, combatModal, isRevealingCombat]);
 
   const handleLockPlanningWithAi = () => {
     let working = state;
@@ -393,6 +520,12 @@ export function TabletopView({
     void audio.playSfx('ui-click');
     const prev = history[history.length - 1];
     const nextHistory = history.slice(0, -1);
+    clearRevealTimers();
+    pendingRevealRef.current = null;
+    setPreCombatVisualState(null);
+    setIsRevealingCombat(false);
+    setImpactUnitId(null);
+    setImpactSlot(null);
     lastShownCombatSeqRef.current = prev.lastCombatSeq ?? 0;
     setCombatModal(null);
     setInternalState(prev);
@@ -403,6 +536,12 @@ export function TabletopView({
   const startFreshMatch = (scenarioId: 'alley' | 'crossroads') => {
     void audio.playSfx('ui-click');
     clearSavedMatch();
+    clearRevealTimers();
+    pendingRevealRef.current = null;
+    setPreCombatVisualState(null);
+    setIsRevealingCombat(false);
+    setImpactUnitId(null);
+    setImpactSlot(null);
     const fresh = createStarterMatch(scenarioId, makeFreshSeed(), newMode, newDiff);
     lastShownCombatSeqRef.current = 0;
     setCombatModal(null);
@@ -633,11 +772,15 @@ export function TabletopView({
       {/* 100% Edge-to-Edge Full-Screen 3D Battlefield */}
       <div className="absolute inset-0">
         <TabletopBoard
-          state={state}
+          state={preCombatVisualState ?? state}
           selectedUnitId={selectedUnitId}
           commandFocusUnitId={selectedDroneForCommand?.id ?? null}
           focusRequest={focusRequest}
           cameraResetKey={matchNonce}
+          stagedAnimTrigger={stagedAnimTrigger}
+          stagedVfx={stagedVfx}
+          impactUnitId={impactUnitId}
+          impactSlot={impactSlot}
           reachableTiles={reachableTiles}
           attackTargetIds={attackTargetIds}
           projectileRangeTiles={projectileRangeTiles}
@@ -872,6 +1015,7 @@ export function TabletopView({
                   defenderName: state.lastCombat!.updatedDefender.callsign,
                   attackerFaction: state.lastCombat!.updatedAttacker.faction === 'UN' ? 'UN' : 'RDL',
                   defenderFaction: state.lastCombat!.updatedDefender.faction === 'UN' ? 'UN' : 'RDL',
+                  isReplay: true,
                 });
               }}
               className="flex h-9 items-center gap-1 rounded-xl border border-red-500/50 bg-zinc-950/90 px-2.5 text-[11px] font-bold text-red-200 backdrop-blur hover:border-red-400"
@@ -1965,7 +2109,7 @@ export function TabletopView({
           payload={combatModal}
           autoAdvance={autoAdvanceDice}
           onToggleAutoAdvance={handleToggleAutoAdvance}
-          onDismiss={() => setCombatModal(null)}
+          onDismiss={handleDismissCombatModal}
         />
       )}
 

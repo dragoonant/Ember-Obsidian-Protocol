@@ -17,6 +17,7 @@ interface MechMiniatureProps {
   rotationY?: number;
   highlightedSlot?: PartSlot | null;
   impactFlash?: boolean;
+  forceDeath?: boolean;
   actionTrigger?: UnitAnimTrigger | null;
 }
 
@@ -301,6 +302,7 @@ function SculptedMechMesh({
   slug,
   mech,
   isShutdown,
+  forceDeath,
   impactFlash,
   highlightedSlot,
   isWalkingRef,
@@ -312,6 +314,7 @@ function SculptedMechMesh({
   slug: ModelSlug;
   mech: CombatantMech;
   isShutdown: boolean;
+  forceDeath: boolean;
   impactFlash: boolean;
   highlightedSlot: PartSlot | null;
   isWalkingRef: React.MutableRefObject<boolean>;
@@ -559,8 +562,8 @@ function SculptedMechMesh({
     if (mixerRef.current) {
       mixerRef.current.update(Math.min(delta, 0.05));
     }
-    if (isShutdown || isChassisDestroyed) {
-      fadeTo('Death', 0.22, true);
+    if (forceDeath || isShutdown || isChassisDestroyed) {
+      fadeTo('Death', 0.2, true);
       return;
     }
     if (performance.now() < oneShotUntilRef.current) return;
@@ -592,12 +595,17 @@ export function MechMiniature({
   rotationY = 0,
   highlightedSlot = null,
   impactFlash = false,
+  forceDeath = false,
   actionTrigger = null,
 }: MechMiniatureProps) {
   const outerRef = useRef<THREE.Group>(null);
   const ringRef = useRef<THREE.Mesh>(null);
   const isWalkingRef = useRef(false);
   const initializedPosRef = useRef(false);
+  const targetPosRef = useRef<[number, number, number]>(position);
+  const targetRotYRef = useRef<number>(rotationY);
+  targetPosRef.current = position;
+  targetRotYRef.current = rotationY;
   const [debrisList, setDebrisList] = useState<DebrisPiece[]>([]);
 
   const isShutdown = mech.stance === 'shutdown';
@@ -648,23 +656,36 @@ export function MechMiniature({
 
   useFrame((state, delta) => {
     if (outerRef.current) {
+      const [tx, ty, tz] = targetPosRef.current;
+      const finalRotY = targetRotYRef.current;
       if (!initializedPosRef.current) {
-        outerRef.current.position.set(position[0], position[1], position[2]);
-        outerRef.current.rotation.y = rotationY;
+        outerRef.current.position.set(tx, ty, tz);
+        outerRef.current.rotation.y = finalRotY;
         initializedPosRef.current = true;
       } else {
         const dt = Math.min(delta, 0.05);
-        const target = new THREE.Vector3(position[0], position[1], position[2]);
-        const dist = outerRef.current.position.distanceTo(target);
+        const cur = outerRef.current.position;
+        const dx = tx - cur.x;
+        const dy = ty - cur.y;
+        const dz = tz - cur.z;
+        const dist = Math.hypot(dx, dy, dz);
+        let desiredRotY = finalRotY;
         if (dist > 0.04) {
           isWalkingRef.current = true;
-          const step = Math.min(dist, dt * 6.2);
-          outerRef.current.position.lerp(target, step / dist);
+          const step = Math.min(dist, dt * 4.2);
+          const ratio = step / dist;
+          cur.x += dx * ratio;
+          cur.y += dy * ratio;
+          cur.z += dz * ratio;
+          // Face direction of stride while walking across tiles
+          if (Math.hypot(dx, dz) > 0.08) {
+            desiredRotY = Math.atan2(dx, dz);
+          }
         } else {
-          outerRef.current.position.copy(target);
+          cur.set(tx, ty, tz);
           isWalkingRef.current = false;
         }
-        let diff = rotationY - outerRef.current.rotation.y;
+        let diff = desiredRotY - outerRef.current.rotation.y;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         outerRef.current.rotation.y += diff * Math.min(1, dt * 10);
@@ -674,12 +695,14 @@ export function MechMiniature({
     if (ringRef.current) {
       const t = state.clock.elapsedTime;
       const mat = ringRef.current.material as THREE.MeshStandardMaterial;
-      mat.emissiveIntensity = isShutdown ? 0.12 : 1.35 + Math.sin(t * 3.0) * 0.35;
+      mat.emissiveIntensity = isShutdown || forceDeath ? 0.12 : 1.35 + Math.sin(t * 3.0) * 0.35;
     }
   });
 
+  // NOTE: Do NOT pass `position` or `rotation` props to <group ref={outerRef}> —
+  // R3F would overwrite `outerRef.current.position` before useFrame can animate walking & turning!
   return (
-    <group ref={outerRef} position={position} rotation={[0, rotationY, 0]}>
+    <group ref={outerRef}>
       {/* Sculpted 75mm Tabletop Miniature Plinth Base */}
       <mesh receiveShadow castShadow position={[0, 0.06, 0]}>
         <cylinderGeometry args={[0.92, 0.99, 0.12, 36]} />
@@ -731,6 +754,7 @@ export function MechMiniature({
             slug={slug}
             mech={mech}
             isShutdown={isShutdown}
+            forceDeath={forceDeath}
             impactFlash={impactFlash}
             highlightedSlot={highlightedSlot}
             isWalkingRef={isWalkingRef}

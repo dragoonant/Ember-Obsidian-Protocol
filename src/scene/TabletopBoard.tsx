@@ -12,10 +12,25 @@ import {
   type GridPos,
   type TerrainPiece,
 } from '../engine/grid';
+import type { PartSlot } from '../engine/types';
 import { DroneMiniature } from './DroneMiniature';
 import { MechMiniature } from './MechMiniature';
 import { modelUrl, type ModelSlug } from './models';
 import { smoothNormals } from './smoothNormals';
+
+export interface StagedAnimTrigger {
+  unitId: string;
+  clip: 'Shoot' | 'Melee';
+  seq: number;
+}
+
+export interface StagedVfxBurst {
+  seq: number;
+  fromPos: GridPos;
+  toPos: GridPos;
+  weaponKind: string;
+  penetrated: boolean;
+}
 
 const TILE_SIZE = 2.0; // 1 Large Grid (75mm) = 2.0 world units -> 24x24 board
 const SUB_SIZE = TILE_SIZE / 3; // 1 Small Grid (25mm) = 0.667 world units
@@ -31,6 +46,10 @@ interface TabletopBoardProps {
   commandFocusUnitId?: string | null;
   focusRequest?: { pos: GridPos; seq: number } | null;
   cameraResetKey?: string | number;
+  stagedAnimTrigger?: StagedAnimTrigger | null;
+  stagedVfx?: StagedVfxBurst | null;
+  impactUnitId?: string | null;
+  impactSlot?: PartSlot | null;
   reachableTiles: Map<string, { pos: GridPos; cost: number; triggersCrushTerrainId?: string }>;
   attackTargetIds: Set<string>;
   projectileRangeTiles?: Set<string>;
@@ -531,8 +550,13 @@ function ProjectilesLayer({ projectiles }: { projectiles: BoardProjectile[] }) {
   );
 }
 
-/** KB Rule 34: Log-driven animated 3D Combat VFX (muzzle flash, kinetic tracers, impact shockwaves). */
-function BattleVfxLayer({ log }: { log: GameLogEntry[] }) {
+/**
+ * KB Rule 34: Animated 3D Combat VFX (muzzle flash, kinetic tracers, impact shockwaves).
+ * - Combat / Drone / Explosion VFX fire ONLY via `stagedVfx` AFTER the dice roll modal completes
+ *   so beams & shockwaves never spoil the dice outcome behind the modal!
+ * - Instant non-dice actions (EW Jam, Missile Launch) still fire immediately from `log`.
+ */
+function BattleVfxLayer({ log, stagedVfx }: { log: GameLogEntry[]; stagedVfx?: StagedVfxBurst | null }) {
   const [burst, setBurst] = useState<{
     seq: number;
     from: [number, number, number];
@@ -541,30 +565,46 @@ function BattleVfxLayer({ log }: { log: GameLogEntry[] }) {
     penetrated: boolean;
     startedAt: number;
   } | null>(null);
-  const lastSeqRef = useRef(log.length > 0 ? log[log.length - 1].seq : 0);
+  const lastLogSeqRef = useRef(log.length > 0 ? log[log.length - 1].seq : 0);
+  const lastStagedSeqRef = useRef(0);
   const ringRef = useRef<THREE.Mesh>(null);
   const beamRef = useRef<THREE.Mesh>(null);
   const muzzleRef = useRef<THREE.Mesh>(null);
 
+  // Staged post-dice combat VFX burst (fires right after CombatDiceModal closes!)
+  useEffect(() => {
+    if (!stagedVfx || stagedVfx.seq <= lastStagedSeqRef.current) return;
+    lastStagedSeqRef.current = stagedVfx.seq;
+    const f = gridToWorld(stagedVfx.fromPos);
+    const t = gridToWorld(stagedVfx.toPos);
+    setBurst({
+      seq: stagedVfx.seq,
+      from: [f[0], 1.4, f[2]],
+      to: [t[0], 1.32, t[2]],
+      weaponKind: stagedVfx.weaponKind,
+      penetrated: stagedVfx.penetrated,
+      startedAt: performance.now(),
+    });
+  }, [stagedVfx]);
+
+  // Instant non-dice VFX (EW Jam & Missile Launch)
   useEffect(() => {
     const latest = log[log.length - 1];
-    if (!latest || latest.seq <= lastSeqRef.current) {
-      if (latest && latest.seq < lastSeqRef.current) lastSeqRef.current = latest.seq;
+    if (!latest || latest.seq <= lastLogSeqRef.current) {
+      if (latest && latest.seq < lastLogSeqRef.current) lastLogSeqRef.current = latest.seq;
       return;
     }
-    lastSeqRef.current = latest.seq;
-    if (
-      (latest.kind === 'attack' || latest.kind === 'projectile' || latest.kind === 'drone' || latest.kind === 'ew') &&
-      latest.fromPos &&
-      latest.toPos
-    ) {
+    lastLogSeqRef.current = latest.seq;
+    const isInstantNonDiceVfx =
+      latest.kind === 'ew' || (latest.kind === 'projectile' && latest.weaponKind !== 'explosion');
+    if (isInstantNonDiceVfx && latest.fromPos && latest.toPos) {
       const f = gridToWorld(latest.fromPos);
       const t = gridToWorld(latest.toPos);
       setBurst({
         seq: latest.seq,
         from: [f[0], 1.4, f[2]],
         to: [t[0], 1.32, t[2]],
-        weaponKind: latest.weaponKind ?? 'rifle',
+        weaponKind: latest.weaponKind ?? 'ew',
         penetrated: Boolean(latest.penetrated),
         startedAt: performance.now(),
       });
@@ -686,6 +726,10 @@ function UnitSelectionBeacon({
   role: 'active' | 'selected' | 'target';
 }) {
   const [wx, , wz] = gridToWorld(unit.pos);
+  const beaconGroupRef = useRef<THREE.Group>(null);
+  const initializedRef = useRef(false);
+  const targetXzRef = useRef<[number, number]>([wx, wz]);
+  targetXzRef.current = [wx, wz];
   const bracketsRef = useRef<THREE.Group>(null);
   const ringRef = useRef<THREE.Mesh>(null);
   const chevronRef = useRef<THREE.Mesh>(null);
@@ -696,6 +740,7 @@ function UnitSelectionBeacon({
   const rOuter = isMech ? 1.18 : 0.86;
   const rBracket = isMech ? 1.29 : 0.96;
   const topY = isMech ? 3.12 : unit.isFlying ? 2.28 : 1.92;
+  const walkSpeed = isMech ? 4.2 : 5.4;
 
   const color = role === 'active' ? '#fbbf24' : role === 'selected' ? '#38bdf8' : '#ef4444';
   const badgeText =
@@ -714,6 +759,25 @@ function UnitSelectionBeacon({
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
     const dt = Math.min(delta, 0.05);
+    if (beaconGroupRef.current) {
+      const [tx, tz] = targetXzRef.current;
+      if (!initializedRef.current) {
+        beaconGroupRef.current.position.set(tx, 0, tz);
+        initializedRef.current = true;
+      } else {
+        const cur = beaconGroupRef.current.position;
+        const dx = tx - cur.x;
+        const dz = tz - cur.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.04) {
+          const step = Math.min(dist, dt * walkSpeed);
+          cur.x += (dx / dist) * step;
+          cur.z += (dz / dist) * step;
+        } else {
+          cur.set(tx, 0, tz);
+        }
+      }
+    }
     if (bracketsRef.current) {
       bracketsRef.current.rotation.y += (role === 'target' ? -1.4 : 0.75) * dt;
     }
@@ -734,7 +798,7 @@ function UnitSelectionBeacon({
   const corners = [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2];
 
   return (
-    <group position={[wx, 0, wz]}>
+    <group ref={beaconGroupRef}>
       {/* Bright Pulsing Outer Ground Halo (sits cleanly outside the 0.99 plinth rim!) */}
       <mesh ref={ringRef} position={[0, 0.095, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[rInner, rOuter, 48]} />
@@ -995,6 +1059,10 @@ export function TabletopBoard({
   commandFocusUnitId = null,
   focusRequest = null,
   cameraResetKey,
+  stagedAnimTrigger = null,
+  stagedVfx = null,
+  impactUnitId = null,
+  impactSlot = null,
   reachableTiles,
   attackTargetIds,
   projectileRangeTiles,
@@ -1005,12 +1073,47 @@ export function TabletopBoard({
 }: TabletopBoardProps) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const [hoveredTile, setHoveredTile] = useState<GridPos | null>(null);
+  const [dyingUnits, setDyingUnits] = useState<BoardUnit[]>([]);
+  const prevLivingMapRef = useRef<Map<string, BoardUnit>>(new Map());
   const initialTeamPose = useMemo(
     () => computeTeamCameraPose(state),
     // Recompute team camera pose only when starting a new match / switching sides
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [cameraResetKey, state.mode, state.scenarioId]
   );
+
+  // Keep newly destroyed mechs on the board for 2.2s so their Death collapse animation plays out visibly!
+  useEffect(() => {
+    const prevLiving = prevLivingMapRef.current;
+    const newlyDead: BoardUnit[] = [];
+    const currentLiving = new Map<string, BoardUnit>();
+    for (const u of state.units) {
+      if (!u.destroyed) {
+        currentLiving.set(u.id, u);
+      } else if (prevLiving.has(u.id)) {
+        newlyDead.push(u);
+      }
+    }
+    prevLivingMapRef.current = currentLiving;
+
+    if (newlyDead.length === 0) return;
+    setDyingUnits((prev) => {
+      const ids = new Set(newlyDead.map((d) => d.id));
+      return [...prev.filter((x) => !ids.has(x.id)), ...newlyDead];
+    });
+    const timer = window.setTimeout(() => {
+      const ids = new Set(newlyDead.map((d) => d.id));
+      setDyingUnits((prev) => prev.filter((x) => !ids.has(x.id)));
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [state.units]);
+
+  // Clear dying ghosts immediately on new match reset
+  useEffect(() => {
+    setDyingUnits([]);
+    prevLivingMapRef.current = new Map(state.units.filter((u) => !u.destroyed).map((u) => [u.id, u]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cameraResetKey]);
   const [hasMiddleBtn, setHasMiddleBtn] = useState<boolean>(() => {
     try {
       return localStorage.getItem(MIDDLE_BTN_KEY) === '1';
@@ -1051,22 +1154,17 @@ export function TabletopBoard({
     return m;
   }, [state.units]);
 
-  // Trigger live 3D Shoot / Melee animations on the attacking miniature from latest combat log event
+  // Trigger live 3D Shoot / Melee animations ONLY from post-dice stagedAnimTrigger (never behind the dice modal!)
   const latestAnimByUnitId = useMemo(() => {
     const m = new Map<string, { clip: 'Shoot' | 'Melee'; seq: number }>();
-    const last = state.log[state.log.length - 1];
-    if (!last || (last.kind !== 'attack' && last.kind !== 'drone')) return m;
-    const actor = state.units.find(
-      (u) => !u.destroyed && last.headline.toLowerCase().includes(u.callsign.toLowerCase())
-    );
-    if (actor) {
-      m.set(actor.id, {
-        clip: last.weaponKind === 'melee' ? 'Melee' : 'Shoot',
-        seq: last.seq,
+    if (stagedAnimTrigger) {
+      m.set(stagedAnimTrigger.unitId, {
+        clip: stagedAnimTrigger.clip,
+        seq: stagedAnimTrigger.seq,
       });
     }
     return m;
-  }, [state.log, state.units]);
+  }, [stagedAnimTrigger]);
 
   // All 144 Large Grid tiles (ONLY elements on the entire 3D board that carry pointer handlers — KB Rule 25!)
   const tiles = useMemo(() => {
@@ -1216,12 +1314,17 @@ export function TabletopBoard({
           })}
         </group>
 
-        {/* Units Layer — ZERO pointer handlers (KB Rule 25)! */}
+        {/* Units Layer — ZERO pointer handlers (KB Rule 25)! Keeps dying units mounted with same key for seamless Death collapse */}
         <group>
-          {state.units
-            .filter((u) => !u.destroyed)
-            .map((u) => {
+          {(() => {
+            const dyingIds = new Set(dyingUnits.map((d) => d.id));
+            const renderedUnits = [
+              ...state.units.filter((u) => !u.destroyed && !dyingIds.has(u.id)),
+              ...dyingUnits,
+            ];
+            return renderedUnits.map((u) => {
               const worldPos = gridToWorld(u.pos);
+              const isDying = u.destroyed || dyingIds.has(u.id);
               if (u.kind === 'mech' && u.mech) {
                 return (
                   <MechMiniature
@@ -1229,12 +1332,10 @@ export function TabletopBoard({
                     mech={u.mech}
                     position={worldPos}
                     rotationY={facingToRadians(u.facing)}
-                    actionTrigger={latestAnimByUnitId.get(u.id) ?? null}
-                    highlightedSlot={
-                      state.lastCombat && state.lastCombat.updatedDefender.id === u.id
-                        ? state.lastCombat.targetSlot
-                        : null
-                    }
+                    actionTrigger={isDying ? null : latestAnimByUnitId.get(u.id) ?? null}
+                    forceDeath={isDying}
+                    impactFlash={isDying || impactUnitId === u.id}
+                    highlightedSlot={isDying || impactUnitId === u.id ? impactSlot : null}
                   />
                 );
               }
@@ -1243,11 +1344,13 @@ export function TabletopBoard({
                   key={u.id}
                   unit={u}
                   position={worldPos}
-                  isSelected={u.id === selectedUnitId}
-                  actionTrigger={latestAnimByUnitId.get(u.id) ?? null}
+                  isSelected={!isDying && u.id === selectedUnitId}
+                  forceDeath={isDying}
+                  actionTrigger={isDying ? null : latestAnimByUnitId.get(u.id) ?? null}
                 />
               );
-            })}
+            });
+          })()}
         </group>
 
         {/* High-Visibility Selection, Active-Turn & Target-Lock 3D Beacons (outside plinth rim + overhead tag) */}
@@ -1273,7 +1376,7 @@ export function TabletopBoard({
         </group>
 
         <ProjectilesLayer projectiles={state.projectiles ?? []} />
-        <BattleVfxLayer log={state.log} />
+        <BattleVfxLayer log={state.log} stagedVfx={stagedVfx} />
 
         {/* Live Targeting Sightline */}
         {selectedUnit && hoveredEnemyUnit && (

@@ -15,6 +15,7 @@ export interface CombatModalPayload {
   defenderName: string;
   attackerFaction: 'RDL' | 'UN';
   defenderFaction: 'RDL' | 'UN';
+  isReplay?: boolean;
 }
 
 interface CombatDiceModalProps {
@@ -455,7 +456,11 @@ export function CombatDiceModal({
             onClick={handlePrimaryClick}
             className="min-h-[40px] rounded-lg bg-gradient-to-r from-amber-500 to-orange-600 px-5 py-2 text-xs font-black uppercase tracking-wider text-zinc-950 shadow-lg hover:brightness-110 transition"
           >
-            {phase === 'rolling' ? 'Skip Roll (Space)' : 'Continue (Space)'}
+            {phase === 'rolling'
+              ? 'Skip Roll (Space)'
+              : payload.isReplay
+                ? 'Close Replay (Space)'
+                : 'Fire & Apply Result (Space)'}
           </button>
         </div>
       </div>
