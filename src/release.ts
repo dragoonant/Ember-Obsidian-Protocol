@@ -1,4 +1,4 @@
 export const RELEASE = {
-  version: '1.3.3',
-  title: '3D Walk/Turn Animations & Post-Dice Combat Reveals',
+  version: '1.3.4',
+  title: 'Hover & Long-Tap Terrain and Control Zone Tooltips',
 } as const;

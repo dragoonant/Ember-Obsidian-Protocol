@@ -1,5 +1,6 @@
-import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { ContactShadows, Environment, Html, Lightformer, OrbitControls, useGLTF } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
@@ -7,12 +8,18 @@ import type { BoardProjectile, BoardUnit, ControlZoneState, GameLogEntry, GameSt
 import {
   BOARD_SIZE,
   facingToRadians,
+  getTerrainLargeGrids,
   gridKey,
   isInForwardArc,
   type GridPos,
   type TerrainPiece,
 } from '../engine/grid';
 import type { PartSlot } from '../engine/types';
+import {
+  describeControlZone,
+  describeTerrainPiece,
+  type BoardFeatureTooltip,
+} from '../ui/terrainTooltips';
 import { DroneMiniature } from './DroneMiniature';
 import { MechMiniature } from './MechMiniature';
 import { modelUrl, type ModelSlug } from './models';
@@ -402,9 +409,22 @@ function LunarBattlefieldBase() {
 
 /**
  * Renders exact 36×36 sub-cell terrain geometry using sculpted Hunyuan3D ruined concrete bunkers,
- * battle-damaged rusted steel barricades, and weathered military cargo crates. Zero pointer handlers (Rule 25).
+ * battle-damaged rusted steel barricades, and weathered military cargo crates.
+ * - KB Rule 25 preserved: ZERO `onClick` handlers so tile picking always passes straight through!
+ * - Invisible hover/long-tap inspector box lets players mouseover or long-tap tall bunkers,
+ *   barriers, and containers directly to read their rulebook effects.
  */
-function TerrainLayer({ terrain }: { terrain: TerrainPiece[] }) {
+function TerrainLayer({
+  terrain,
+  onTerrainHover,
+  onTerrainLongTapStart,
+  onTerrainLongTapEnd,
+}: {
+  terrain: TerrainPiece[];
+  onTerrainHover: (piece: TerrainPiece | null, clientX?: number, clientY?: number) => void;
+  onTerrainLongTapStart: (piece: TerrainPiece, clientX: number, clientY: number) => void;
+  onTerrainLongTapEnd: () => void;
+}) {
   const pieces = useMemo(() => {
     return terrain
       .filter((t) => !t.destroyed && t.subCells.length > 0)
@@ -464,6 +484,9 @@ function TerrainLayer({ terrain }: { terrain: TerrainPiece[] }) {
           rotY = (hash % 4) * (Math.PI / 2);
         }
 
+        const hitW = Math.max(0.65, width);
+        const hitD = Math.max(0.65, depth);
+
         return (
           <group key={t.id}>
             <PropErrorBoundary fallback={null}>
@@ -476,6 +499,37 @@ function TerrainLayer({ terrain }: { terrain: TerrainPiece[] }) {
                 />
               </Suspense>
             </PropErrorBoundary>
+
+            {/* Hover & Touch Long-Tap Inspector Box (NO onClick — clicks pass right through!) */}
+            <mesh
+              position={[cx, height * 0.5, cz]}
+              onPointerOver={(e: ThreeEvent<PointerEvent>) => {
+                if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
+                e.stopPropagation();
+                onTerrainHover(t, e.clientX, e.clientY);
+              }}
+              onPointerMove={(e: ThreeEvent<PointerEvent>) => {
+                if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
+                e.stopPropagation();
+                onTerrainHover(t, e.clientX, e.clientY);
+              }}
+              onPointerOut={(e: ThreeEvent<PointerEvent>) => {
+                if (e.pointerType !== 'mouse') return;
+                e.stopPropagation();
+                onTerrainHover(null);
+              }}
+              onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+                if (e.pointerType === 'touch') {
+                  onTerrainLongTapStart(t, e.clientX, e.clientY);
+                } else {
+                  onTerrainHover(null);
+                }
+              }}
+              onPointerUp={() => onTerrainLongTapEnd()}
+            >
+              <boxGeometry args={[hitW, height, hitD]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
           </group>
         );
       })}
@@ -1075,6 +1129,148 @@ export function TabletopBoard({
   const [hoveredTile, setHoveredTile] = useState<GridPos | null>(null);
   const [dyingUnits, setDyingUnits] = useState<BoardUnit[]>([]);
   const prevLivingMapRef = useRef<Map<string, BoardUnit>>(new Map());
+
+  // Terrain & Control Zone Hover / Touch Long-Tap Popover state (KB Rule 8 & Rule 24)
+  const [featureTip, setFeatureTip] = useState<{
+    info: BoardFeatureTooltip;
+    x: number;
+    y: number;
+    fromTouch: boolean;
+  } | null>(null);
+  const tipHoverTimerRef = useRef<number | null>(null);
+  const tipLongPressTimerRef = useRef<number | null>(null);
+  const tipTouchOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressTileClickUntilRef = useRef<number>(0);
+
+  const clearFeatureTipTimers = useCallback(() => {
+    if (tipHoverTimerRef.current !== null) {
+      window.clearTimeout(tipHoverTimerRef.current);
+      tipHoverTimerRef.current = null;
+    }
+    if (tipLongPressTimerRef.current !== null) {
+      window.clearTimeout(tipLongPressTimerRef.current);
+      tipLongPressTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => clearFeatureTipTimers();
+  }, [clearFeatureTipTimers]);
+
+  // Dismiss touch terrain tooltip on outside tap, pan drag, or Escape
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' && tipTouchOriginRef.current) {
+        if (Math.hypot(e.clientX - tipTouchOriginRef.current.x, e.clientY - tipTouchOriginRef.current.y) > 10) {
+          clearFeatureTipTimers();
+          tipTouchOriginRef.current = null;
+        }
+      }
+      if (e.pointerType === 'mouse' && e.buttons !== 0) {
+        clearFeatureTipTimers();
+        setFeatureTip(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        clearFeatureTipTimers();
+        setFeatureTip(null);
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      if (featureTip?.fromTouch && e.pointerType === 'touch') {
+        setFeatureTip(null);
+      }
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [clearFeatureTipTimers, featureTip?.fromTouch]);
+
+  const featureTipRef = useRef(featureTip);
+  featureTipRef.current = featureTip;
+
+  const scheduleFeatureHover = useCallback(
+    (info: BoardFeatureTooltip | null, clientX?: number, clientY?: number) => {
+      clearFeatureTipTimers();
+      if (!info || clientX === undefined || clientY === undefined) {
+        setFeatureTip((cur) => (cur?.fromTouch ? cur : null));
+        return;
+      }
+      if (featureTipRef.current && !featureTipRef.current.fromTouch && featureTipRef.current.info.title === info.title) {
+        setFeatureTip({ info, x: clientX, y: clientY, fromTouch: false });
+        return;
+      }
+      tipHoverTimerRef.current = window.setTimeout(() => {
+        setFeatureTip({ info, x: clientX, y: clientY, fromTouch: false });
+      }, 120);
+    },
+    [clearFeatureTipTimers]
+  );
+
+  const startFeatureLongTap = useCallback(
+    (info: BoardFeatureTooltip, clientX: number, clientY: number) => {
+      clearFeatureTipTimers();
+      tipTouchOriginRef.current = { x: clientX, y: clientY };
+      tipLongPressTimerRef.current = window.setTimeout(() => {
+        suppressTileClickUntilRef.current = performance.now() + 450;
+        setFeatureTip({ info, x: clientX, y: clientY, fromTouch: true });
+      }, 380);
+    },
+    [clearFeatureTipTimers]
+  );
+
+  const endFeatureLongTap = useCallback(() => {
+    if (tipLongPressTimerRef.current !== null) {
+      window.clearTimeout(tipLongPressTimerRef.current);
+      tipLongPressTimerRef.current = null;
+    }
+    tipTouchOriginRef.current = null;
+  }, []);
+
+  const handleTerrainPropHover = useCallback(
+    (piece: TerrainPiece | null, clientX?: number, clientY?: number) => {
+      scheduleFeatureHover(piece ? describeTerrainPiece(piece) : null, clientX, clientY);
+    },
+    [scheduleFeatureHover]
+  );
+
+  const handleTerrainPropLongTapStart = useCallback(
+    (piece: TerrainPiece, clientX: number, clientY: number) => {
+      startFeatureLongTap(describeTerrainPiece(piece), clientX, clientY);
+    },
+    [startFeatureLongTap]
+  );
+
+  const terrainByGridKey = useMemo(() => {
+    const m = new Map<string, TerrainPiece>();
+    for (const t of state.terrain) {
+      if (t.destroyed) continue;
+      for (const pos of getTerrainLargeGrids(t)) {
+        const k = gridKey(pos);
+        const existing = m.get(k);
+        if (!existing || t.height > existing.height) {
+          m.set(k, t);
+        }
+      }
+    }
+    return m;
+  }, [state.terrain]);
+
+  const controlZoneByGridKey = useMemo(() => {
+    const m = new Map<string, ControlZoneState>();
+    for (const z of state.controlZones) {
+      for (const c of z.cells) {
+        m.set(gridKey(c), z);
+      }
+    }
+    return m;
+  }, [state.controlZones]);
   const initialTeamPose = useMemo(
     () => computeTeamCameraPose(state),
     // Recompute team camera pose only when starting a new match / switching sides
@@ -1184,7 +1380,17 @@ export function TabletopBoard({
   }, [hoveredTile, unitByGridKey, attackTargetIds]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#13151a]">
+    <div
+      className="relative h-full w-full overflow-hidden bg-[#13151a] select-none"
+      onContextMenu={(e) => {
+        // Prevent browser long-press context menu when inspecting terrain on touchscreens (KB Rule 24)
+        e.preventDefault();
+      }}
+      onPointerLeave={() => {
+        clearFeatureTipTimers();
+        setFeatureTip((cur) => (cur?.fromTouch ? cur : null));
+      }}
+    >
       {/* Compact Camera / Controls Hint Pill (positioned cleanly under top-left pill so it never overlaps bottom Action Bar) */}
       <div className="pointer-events-none absolute left-3 top-[68px] z-10 hidden xl:flex items-center gap-2 rounded-lg border border-zinc-800/70 bg-zinc-950/75 px-2.5 py-1 text-[10px] text-zinc-400 backdrop-blur">
         <span>Click tile to pick</span>
@@ -1235,7 +1441,12 @@ export function TabletopBoard({
 
         <LunarBattlefieldBase />
         <ControlZonesLayer zones={state.controlZones} />
-        <TerrainLayer terrain={state.terrain} />
+        <TerrainLayer
+          terrain={state.terrain}
+          onTerrainHover={handleTerrainPropHover}
+          onTerrainLongTapStart={handleTerrainPropLongTapStart}
+          onTerrainLongTapEnd={endFeatureLongTap}
+        />
 
         {/* KB Rule 25: Tile-Only Picking & Tactical Overlays (12×12 Large Grid) */}
         <group>
@@ -1289,18 +1500,54 @@ export function TabletopBoard({
                 rotation={[-Math.PI / 2, 0, 0]}
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (performance.now() < suppressTileClickUntilRef.current) return;
+                  clearFeatureTipTimers();
+                  setFeatureTip(null);
                   onTileClick(pos);
                 }}
-                onPointerOver={(e) => {
+                onPointerOver={(e: ThreeEvent<PointerEvent>) => {
                   e.stopPropagation();
                   setHoveredTile(pos);
                   onTileHover?.(pos);
+                  if (e.pointerType === 'mouse' && e.buttons === 0) {
+                    const terr = terrainByGridKey.get(k);
+                    const zone = !terr && !occ ? controlZoneByGridKey.get(k) : undefined;
+                    if (terr) {
+                      scheduleFeatureHover(describeTerrainPiece(terr), e.clientX, e.clientY);
+                    } else if (zone) {
+                      scheduleFeatureHover(describeControlZone(zone), e.clientX, e.clientY);
+                    } else {
+                      scheduleFeatureHover(null);
+                    }
+                  }
                 }}
-                onPointerOut={(e) => {
+                onPointerMove={(e: ThreeEvent<PointerEvent>) => {
+                  if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
+                  const terr = terrainByGridKey.get(k);
+                  const zone = !terr && !occ ? controlZoneByGridKey.get(k) : undefined;
+                  if (terr) {
+                    scheduleFeatureHover(describeTerrainPiece(terr), e.clientX, e.clientY);
+                  } else if (zone) {
+                    scheduleFeatureHover(describeControlZone(zone), e.clientX, e.clientY);
+                  }
+                }}
+                onPointerOut={(e: ThreeEvent<PointerEvent>) => {
                   e.stopPropagation();
                   setHoveredTile((cur) => (cur && cur.col === pos.col && cur.row === pos.row ? null : cur));
                   onTileHover?.(null);
+                  if (e.pointerType === 'mouse') {
+                    scheduleFeatureHover(null);
+                  }
                 }}
+                onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+                  if (e.pointerType === 'touch') {
+                    const terr = terrainByGridKey.get(k);
+                    const zone = !terr && !occ ? controlZoneByGridKey.get(k) : undefined;
+                    if (terr) startFeatureLongTap(describeTerrainPiece(terr), e.clientX, e.clientY);
+                    else if (zone) startFeatureLongTap(describeControlZone(zone), e.clientX, e.clientY);
+                  }
+                }}
+                onPointerUp={() => endFeatureLongTap()}
               >
                 <planeGeometry args={[TILE_SIZE * 0.96, TILE_SIZE * 0.96]} />
                 <meshBasicMaterial
@@ -1416,6 +1663,67 @@ export function TabletopBoard({
           cameraResetKey={`${cameraResetKey ?? ''}:${state.mode}:${state.scenarioId}`}
         />
       </Canvas>
+
+      {/* Terrain & Control Zone Hover / Touch Long-Tap Popover (KB Rules 8 & 24) */}
+      {featureTip &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          (() => {
+            const halfW = 158;
+            const clampedX = Math.max(halfW + 10, Math.min(window.innerWidth - halfW - 10, featureTip.x));
+            const placeBelow = featureTip.y < 190;
+            const topY = placeBelow ? featureTip.y + 18 : featureTip.y - 14;
+            const borderCls =
+              featureTip.info.accent === 'orange'
+                ? 'border-orange-500/60'
+                : featureTip.info.accent === 'sky'
+                  ? 'border-sky-500/60'
+                  : featureTip.info.accent === 'amber'
+                    ? 'border-amber-500/60'
+                    : 'border-zinc-500/60';
+            const titleCls =
+              featureTip.info.accent === 'orange'
+                ? 'text-orange-300'
+                : featureTip.info.accent === 'sky'
+                  ? 'text-sky-300'
+                  : featureTip.info.accent === 'amber'
+                    ? 'text-amber-300'
+                    : 'text-zinc-100';
+            return (
+              <div
+                role="tooltip"
+                style={{
+                  position: 'fixed',
+                  left: `${clampedX}px`,
+                  top: `${topY}px`,
+                  transform: placeBelow ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
+                }}
+                className={`pointer-events-none z-[115] w-[316px] max-w-[calc(100vw-20px)] rounded-xl border ${borderCls} bg-zinc-950/96 p-3 text-left text-xs text-zinc-200 shadow-[0_14px_44px_rgba(0,0,0,0.88)] backdrop-blur-md`}
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-1.5">
+                  <span className={`text-[11px] font-black uppercase tracking-wider ${titleCls}`}>
+                    {featureTip.info.title}
+                  </span>
+                  <span className="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-zinc-200">
+                    {featureTip.info.badge}
+                  </span>
+                </div>
+                <ul className="mt-1.5 space-y-1 text-[11px] leading-relaxed text-zinc-300">
+                  {featureTip.info.bullets.map((b, i) => (
+                    <li key={i} className="flex gap-1.5">
+                      <span className="text-amber-400">•</span>
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-2 border-t border-zinc-800/80 pt-1 text-[10px] text-zinc-400">
+                  {featureTip.info.footer}
+                </div>
+              </div>
+            );
+          })(),
+          document.body
+        )}
     </div>
   );
 }
