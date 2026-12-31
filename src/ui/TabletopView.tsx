@@ -60,9 +60,60 @@ import { TabletopBoard } from '../scene/TabletopBoard';
 import { ActionAnnouncementOverlay } from './ActionAnnouncementOverlay';
 import { BattlefieldIntelModal } from './BattlefieldIntelModal';
 import { CombatDiceModal, type CombatModalPayload } from './CombatDiceModal';
+import { TacticalTooltip } from './TacticalTooltip';
 import { UnitDossierModal } from './UnitDossierModal';
 
 const PHASES_DISPLAY = ['command', 'planning', 'action', 'automatic', 'delay', 'end'] as const;
+
+const PHASE_EXPLANATIONS: Record<string, string> = {
+  command: 'Spend Mech Command Tokens (CMD) to move allied Drones before Timing Dials are revealed.',
+  planning: 'Secretly pick each Mech’s Timing Dial (Swift → Melee → Projectile → Firing → Move → Tactical) to set turn order.',
+  action: 'Mechs activate in Timing order (ties broken by lowest Pilot Initiative). Choose Stance, spend Maneuver (✖) & Action (■) Ticks.',
+  automatic: 'Active Drones automatically fire at the nearest valid enemy within Range and Line of Sight.',
+  delay: 'Pending Missiles and Bombs seek nearby enemies and detonate with Explosion Damage.',
+  end: 'Resolve Integrity Loss checks, flip round tokens, score Control Zones (+2 VP each), and advance to the next round.',
+  gameover: 'Match complete! Inspect final Victory Points or start a fresh skirmish.',
+};
+
+const TIMING_EXPLANATIONS: Record<string, { label: string; order: number; desc: string }> = {
+  swift: {
+    label: 'Swift Timing',
+    order: 1,
+    desc: 'Acts 1st! Ideal for seizing initiative, quick repositioning, or Light/Swift weapons before heavier units fire.',
+  },
+  melee: {
+    label: 'Melee Timing',
+    order: 2,
+    desc: 'Acts 2nd. Required if you want to open with a Melee strike (blades, pilebunkers, shields) against adjacent targets.',
+  },
+  projectile: {
+    label: 'Projectile Timing',
+    order: 3,
+    desc: 'Acts 3rd. Opens with Missiles, Rockets, or Bombs that deploy onto the board and detonate in Delay Phase.',
+  },
+  firing: {
+    label: 'Firing Timing',
+    order: 4,
+    desc: 'Acts 4th. Standard Timing for opening with Rifles, Autocannons, Snipers, and Railguns.',
+  },
+  move: {
+    label: 'Move Timing',
+    order: 5,
+    desc: 'Acts 5th. Opens with special Move Actions (Sprint, Dash, Jump) to flank or grab Control Zones late in the round.',
+  },
+  tactical: {
+    label: 'Tactical Timing',
+    order: 6,
+    desc: 'Acts 6th (last). Opens with Stabilize (+1 Link) or Electronic Warfare Jamming once enemy positions are committed.',
+  },
+};
+
+const STANCE_EXPLANATIONS: Record<string, string> = {
+  offensive: 'Offensive Stance: Activates hollow attack icons on Yellow & Red dice for peak firepower. No bonus defense/dodge hollow icons.',
+  defensive: 'Defensive Stance: Activates hollow double-shield (🛡🛡) icons on White Armor dice to shrug off heavy hits.',
+  mobility: 'Mobility Stance: Doubles Maneuver movement range and activates hollow Dodge (↪) icons on Blue Dodge dice to evade hits completely.',
+  shutdown: 'Shutdown: Mech cannot spend ticks, gets no hollow defense icons, and attackers may freely pick which body part to hit until Rebooted.',
+};
 
 const STANCE_CARDS: Array<{
   id: 'offensive' | 'defensive' | 'mobility';
@@ -627,28 +678,84 @@ export function TabletopView({
               ({inspectedUnit.pos.col + 1},{inspectedUnit.pos.row + 1}) • {inspectedUnit.facing}
               {inspectedUnit.mech && (
                 <>
-                  {' '}• <strong className="text-amber-200">{inspectedUnit.mech.stance.slice(0, 3).toUpperCase()}</strong>
-                  {' '}• L{inspectedUnit.mech.linkValue}/{inspectedUnit.mech.linkMax}
-                  {' '}• D{getMechTotalDodge(inspectedUnit.mech)}B
+                  {' '}•{' '}
+                  <TacticalTooltip
+                    title={`${inspectedUnit.mech.stance.toUpperCase()} Stance`}
+                    body={<p>{STANCE_EXPLANATIONS[inspectedUnit.mech.stance]}</p>}
+                  >
+                    <strong className="cursor-help text-amber-200 underline decoration-dotted decoration-amber-400/50 underline-offset-2">
+                      {inspectedUnit.mech.stance.slice(0, 3).toUpperCase()}
+                    </strong>
+                  </TacticalTooltip>
+                  {' '}•{' '}
+                  <TacticalTooltip
+                    title="Link Value (L)"
+                    badge={`${inspectedUnit.mech.linkValue}/${inspectedUnit.mech.linkMax}`}
+                    body={
+                      <p>
+                        Neural sync & power reserve. At <strong>L ≥ 2</strong> you can spend 1 Link to <strong>Focus</strong> (reroll weak attack/defense dice). Dropping to 0 risks Shutdown!
+                      </p>
+                    }
+                  >
+                    <span className="cursor-help">L{inspectedUnit.mech.linkValue}/{inspectedUnit.mech.linkMax}</span>
+                  </TacticalTooltip>
+                  {' '}•{' '}
+                  <TacticalTooltip
+                    title="Dodge Pool (Blue d8)"
+                    badge={`${getMechTotalDodge(inspectedUnit.mech)} Blue`}
+                    body={
+                      <p>
+                        Rolls <strong>{getMechTotalDodge(inspectedUnit.mech)} Blue Dodge dice</strong> against incoming attacks. Each <strong>↪ Dodge</strong> cancels a Heavy (✸) or Light (♦) Hit completely.
+                      </p>
+                    }
+                  >
+                    <span className="cursor-help">D{getMechTotalDodge(inspectedUnit.mech)}B</span>
+                  </TacticalTooltip>
                 </>
               )}
-              {inspectedUnit.drone && ` • A${inspectedUnit.drone.armor}/S${inspectedUnit.drone.structure} • M${inspectedUnit.drone.move}`}
+              {inspectedUnit.drone && (
+                <TacticalTooltip
+                  title="Drone Combat Profile"
+                  badge="Auto Unit"
+                  body={
+                    <p>
+                      <strong>A{inspectedUnit.drone.armor}</strong> = White Armor dice rolled on defense.{' '}
+                      <strong>S{inspectedUnit.drone.structure}</strong> = Structure HP before destruction.{' '}
+                      <strong>M{inspectedUnit.drone.move}</strong> = Tile move range during Command Phase.
+                    </p>
+                  }
+                >
+                  <span className="cursor-help">
+                    {' '}• A{inspectedUnit.drone.armor}/S{inspectedUnit.drone.structure} • M{inspectedUnit.drone.move}
+                  </span>
+                </TacticalTooltip>
+              )}
             </div>
           </div>
-          <button
-            onClick={() => centerCameraOn(inspectedUnit.pos)}
-            title="Center Camera on Unit (C)"
-            className="ml-1 flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[10px] font-bold uppercase text-sky-300 hover:border-sky-400 hover:bg-sky-500/15"
+          <TacticalTooltip
+            title="Center Camera"
+            badge="Key: C"
+            body={<p>Smoothly pans the 3D camera directly onto {inspectedUnit.callsign}. Use WASD/Arrows to pan and Q/E to rotate.</p>}
           >
-            <Crosshair className="h-3.5 w-3.5" /> Find
-          </button>
-          <button
-            onClick={() => setDossierUnitId(inspectedUnit.id)}
-            aria-label="Open Unit Stats Window"
-            className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[10px] font-bold uppercase text-amber-300 hover:border-amber-400 hover:bg-amber-500/15"
+            <button
+              onClick={() => centerCameraOn(inspectedUnit.pos)}
+              className="ml-1 flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[10px] font-bold uppercase text-sky-300 hover:border-sky-400 hover:bg-sky-500/15"
+            >
+              <Crosshair className="h-3.5 w-3.5" /> Find
+            </button>
+          </TacticalTooltip>
+          <TacticalTooltip
+            title="Unit Dossier & Parts"
+            body={<p>Open the full mech/drone stat sheet to inspect every modular part&apos;s Armor, Structure, weapons, and status tokens.</p>}
           >
-            <Info className="h-3.5 w-3.5" /> Stats
-          </button>
+            <button
+              onClick={() => setDossierUnitId(inspectedUnit.id)}
+              aria-label="Open Unit Stats Window"
+              className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-[10px] font-bold uppercase text-amber-300 hover:border-amber-400 hover:bg-amber-500/15"
+            >
+              <Info className="h-3.5 w-3.5" /> Stats
+            </button>
+          </TacticalTooltip>
         </div>
       )}
 
@@ -657,39 +764,53 @@ export function TabletopView({
         onPointerDown={(e) => e.stopPropagation()}
         className="absolute left-1/2 top-3 z-20 -translate-x-1/2 flex flex-col items-center gap-1.5"
       >
-        <button
-          onClick={() => setIntelOpen(true)}
-          title="Open Battlefield Intel, Activation Queue & Squad Roster"
-          className="flex items-center gap-2.5 rounded-full border border-zinc-700/90 bg-zinc-950/90 px-4 py-1.5 text-xs shadow-2xl backdrop-blur-md hover:border-amber-400/70 transition"
+        <TacticalTooltip
+          title={`Round ${state.round}/${state.maxRounds} • ${state.phase.toUpperCase()} Phase`}
+          badge="Click for Intel"
+          body={
+            <div className="space-y-1">
+              <p>{PHASE_EXPLANATIONS[state.phase] ?? 'Click to inspect match status.'}</p>
+              <p className="text-zinc-400">
+                <strong>Score:</strong> RDL {state.vp.black} VP vs UN {state.vp.white} VP •{' '}
+                <strong>First Player:</strong> {state.firstPlayer.toUpperCase()}.
+              </p>
+            </div>
+          }
+          footer="Tap to open Battlefield Intel, Activation Queue & Squad Roster"
         >
-          <span className="font-mono font-black text-amber-300">
-            R{state.round}/{state.maxRounds}
-          </span>
-          <span className="h-3 w-px bg-zinc-700" />
-          <div className="hidden md:flex items-center gap-0.5">
-            {PHASES_DISPLAY.map((p) => (
-              <span
-                key={p}
-                className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
-                  state.phase === p ? 'bg-amber-500 text-zinc-950' : 'text-zinc-500'
-                }`}
-              >
-                {p.slice(0, 4)}
-              </span>
-            ))}
-          </div>
-          <span className="md:hidden font-black uppercase text-amber-300">{state.phase}</span>
-          <span className="h-3 w-px bg-zinc-700" />
-          <span className="font-mono font-bold">
-            <span className="text-amber-300">RDL {state.vp.black}</span>
-            <span className="mx-1.5 text-zinc-600">—</span>
-            <span className="text-sky-300">UN {state.vp.white}</span>
-          </span>
-          <span className="hidden lg:inline-flex items-center gap-1 text-[10px] text-zinc-400">
-            <Flag className="h-3 w-3 text-amber-400" /> {state.firstPlayer.toUpperCase()}
-          </span>
-          <MapPin className="h-3.5 w-3.5 text-amber-400" />
-        </button>
+          <button
+            onClick={() => setIntelOpen(true)}
+            className="flex items-center gap-2.5 rounded-full border border-zinc-700/90 bg-zinc-950/90 px-4 py-1.5 text-xs shadow-2xl backdrop-blur-md hover:border-amber-400/70 transition"
+          >
+            <span className="font-mono font-black text-amber-300">
+              R{state.round}/{state.maxRounds}
+            </span>
+            <span className="h-3 w-px bg-zinc-700" />
+            <div className="hidden md:flex items-center gap-0.5">
+              {PHASES_DISPLAY.map((p) => (
+                <span
+                  key={p}
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+                    state.phase === p ? 'bg-amber-500 text-zinc-950' : 'text-zinc-500'
+                  }`}
+                >
+                  {p.slice(0, 4)}
+                </span>
+              ))}
+            </div>
+            <span className="md:hidden font-black uppercase text-amber-300">{state.phase}</span>
+            <span className="h-3 w-px bg-zinc-700" />
+            <span className="font-mono font-bold">
+              <span className="text-amber-300">RDL {state.vp.black}</span>
+              <span className="mx-1.5 text-zinc-600">—</span>
+              <span className="text-sky-300">UN {state.vp.white}</span>
+            </span>
+            <span className="hidden lg:inline-flex items-center gap-1 text-[10px] text-zinc-400">
+              <Flag className="h-3 w-3 text-amber-400" /> {state.firstPlayer.toUpperCase()}
+            </span>
+            <MapPin className="h-3.5 w-3.5 text-amber-400" />
+          </button>
+        </TacticalTooltip>
 
         {/* Subtle AI Thinking / Autosave / Peek Board Chips */}
         {isAiTurn && !combatModal && (
@@ -734,100 +855,131 @@ export function TabletopView({
         className="absolute right-3 top-3 z-20 flex items-center gap-1.5"
       >
         {state.lastCombat && !combatModal && (
-          <button
-            onClick={() => {
-              combatIdCounterRef.current += 1;
-              setCombatModal({
-                id: combatIdCounterRef.current,
-                headline: 'Last Attack Roll Replay',
-                detail: state.log.filter((e) => e.kind === 'attack' || e.kind === 'drone').slice(-1)[0]?.detail ?? '',
-                combat: state.lastCombat!,
-                attackerName: state.lastCombat!.updatedAttacker.callsign,
-                defenderName: state.lastCombat!.updatedDefender.callsign,
-                attackerFaction: state.lastCombat!.updatedAttacker.faction === 'UN' ? 'UN' : 'RDL',
-                defenderFaction: state.lastCombat!.updatedDefender.faction === 'UN' ? 'UN' : 'RDL',
-              });
-            }}
-            title="Replay Last Combat Dice Roll"
-            className="flex h-9 items-center gap-1 rounded-xl border border-red-500/50 bg-zinc-950/90 px-2.5 text-[11px] font-bold text-red-200 backdrop-blur hover:border-red-400"
+          <TacticalTooltip
+            title="Replay Last Combat Roll"
+            body={<p>Re-open the animated d8 dice breakdown from the most recent attack to inspect hits, shields, dodges, and hit location.</p>}
           >
-            <Dices className="h-3.5 w-3.5 text-red-400" />
-            <span className="hidden xl:inline">Last Roll</span>
-          </button>
+            <button
+              onClick={() => {
+                combatIdCounterRef.current += 1;
+                setCombatModal({
+                  id: combatIdCounterRef.current,
+                  headline: 'Last Attack Roll Replay',
+                  detail: state.log.filter((e) => e.kind === 'attack' || e.kind === 'drone').slice(-1)[0]?.detail ?? '',
+                  combat: state.lastCombat!,
+                  attackerName: state.lastCombat!.updatedAttacker.callsign,
+                  defenderName: state.lastCombat!.updatedDefender.callsign,
+                  attackerFaction: state.lastCombat!.updatedAttacker.faction === 'UN' ? 'UN' : 'RDL',
+                  defenderFaction: state.lastCombat!.updatedDefender.faction === 'UN' ? 'UN' : 'RDL',
+                });
+              }}
+              className="flex h-9 items-center gap-1 rounded-xl border border-red-500/50 bg-zinc-950/90 px-2.5 text-[11px] font-bold text-red-200 backdrop-blur hover:border-red-400"
+            >
+              <Dices className="h-3.5 w-3.5 text-red-400" />
+              <span className="hidden xl:inline">Last Roll</span>
+            </button>
+          </TacticalTooltip>
         )}
 
         {!externalState && (
-          <button
-            onClick={handleUndo}
-            disabled={history.length === 0 || isAiTurn}
-            title={`Undo (${history.length})`}
-            className="flex h-9 items-center gap-1 rounded-xl border border-zinc-700/80 bg-zinc-950/90 px-2.5 text-[11px] font-bold text-zinc-200 backdrop-blur hover:border-zinc-500 disabled:opacity-35"
+          <TacticalTooltip
+            title="Undo Last Action"
+            badge={`${history.length} saved`}
+            body={<p>Step back one move, facing change, stance choice, or attack to practice alternative tactical lines.</p>}
           >
-            <Undo2 className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">{history.length}</span>
-          </button>
+            <button
+              onClick={handleUndo}
+              disabled={history.length === 0 || isAiTurn}
+              className="flex h-9 items-center gap-1 rounded-xl border border-zinc-700/80 bg-zinc-950/90 px-2.5 text-[11px] font-bold text-zinc-200 backdrop-blur hover:border-zinc-500 disabled:opacity-35"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">{history.length}</span>
+            </button>
+          </TacticalTooltip>
         )}
 
-        <button
-          onClick={() => setShowOverlays((v) => !v)}
-          title="Toggle Firing Arcs & Grid Overlays"
-          className={`flex h-9 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold backdrop-blur ${
-            showOverlays
-              ? 'border-sky-500/60 bg-sky-950/80 text-sky-200'
-              : 'border-zinc-700/80 bg-zinc-950/90 text-zinc-400'
-          }`}
+        <TacticalTooltip
+          title="Firing Arcs & Grid Overlays"
+          badge={showOverlays ? 'ON' : 'OFF'}
+          body={<p>Show or hide 90° Front Firing Arcs, reachable movement tiles, and target range highlights on the 3D board.</p>}
         >
-          <Eye className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">Arcs</span>
-        </button>
-
-        <button
-          onClick={() => setLogOpen((v) => !v)}
-          title="Battle Log"
-          className={`flex h-9 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold backdrop-blur ${
-            logOpen
-              ? 'border-amber-500/70 bg-amber-950/80 text-amber-200'
-              : 'border-zinc-700/80 bg-zinc-950/90 text-zinc-200 hover:border-zinc-500'
-          }`}
-        >
-          <ScrollText className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">Log</span>
-        </button>
-
-        {!externalState && (
           <button
-            onClick={() => setGmOpen((v) => !v)}
-            title="GM Manual Override"
+            onClick={() => setShowOverlays((v) => !v)}
             className={`flex h-9 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold backdrop-blur ${
-              gmOpen
-                ? 'border-purple-500/70 bg-purple-950/80 text-purple-200'
+              showOverlays
+                ? 'border-sky-500/60 bg-sky-950/80 text-sky-200'
+                : 'border-zinc-700/80 bg-zinc-950/90 text-zinc-400'
+            }`}
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">Arcs</span>
+          </button>
+        </TacticalTooltip>
+
+        <TacticalTooltip
+          title="Battle Log"
+          body={<p>Open the chronological log of every move, dice roll, part destruction, and Control Zone score this match.</p>}
+        >
+          <button
+            onClick={() => setLogOpen((v) => !v)}
+            className={`flex h-9 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold backdrop-blur ${
+              logOpen
+                ? 'border-amber-500/70 bg-amber-950/80 text-amber-200'
                 : 'border-zinc-700/80 bg-zinc-950/90 text-zinc-200 hover:border-zinc-500'
             }`}
           >
-            <Sliders className="h-3.5 w-3.5" />
+            <ScrollText className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">Log</span>
           </button>
+        </TacticalTooltip>
+
+        {!externalState && (
+          <TacticalTooltip
+            title="GM Manual Override"
+            badge="Sandbox"
+            body={<p>Practice mode tools: relocate any unit on the board, force stances, adjust VP, or cycle part damage to test blown-off magnetic limbs.</p>}
+          >
+            <button
+              onClick={() => setGmOpen((v) => !v)}
+              className={`flex h-9 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold backdrop-blur ${
+                gmOpen
+                  ? 'border-purple-500/70 bg-purple-950/80 text-purple-200'
+                  : 'border-zinc-700/80 bg-zinc-950/90 text-zinc-200 hover:border-zinc-500'
+              }`}
+            >
+              <Sliders className="h-3.5 w-3.5" />
+            </button>
+          </TacticalTooltip>
         )}
 
         {onToggleMute && audioStatus && (
-          <button
-            onClick={onToggleMute}
+          <TacticalTooltip
             title={audioStatus.muted ? 'Unmute Audio' : 'Mute Audio'}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-700/80 bg-zinc-950/90 text-zinc-200 backdrop-blur hover:border-amber-400"
+            body={<p>Toggle the tactical dark-synth soundtrack and weapon/explosion sound effects.</p>}
           >
-            {audioStatus.muted ? <VolumeX className="h-4 w-4 text-red-400" /> : <Volume2 className="h-4 w-4 text-amber-400" />}
-          </button>
+            <button
+              onClick={onToggleMute}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-700/80 bg-zinc-950/90 text-zinc-200 backdrop-blur hover:border-amber-400"
+            >
+              {audioStatus.muted ? <VolumeX className="h-4 w-4 text-red-400" /> : <Volume2 className="h-4 w-4 text-amber-400" />}
+            </button>
+          </TacticalTooltip>
         )}
 
         {fullScreen && (
           <div className="relative">
-            <button
-              onClick={() => setNavMenuOpen((v) => !v)}
+            <TacticalTooltip
               title="Game Menu"
-              className="flex h-9 items-center gap-1 rounded-xl border border-zinc-700/80 bg-zinc-950/90 px-2.5 text-[11px] font-bold text-zinc-200 backdrop-blur hover:border-amber-400"
+              body={<p>Open Battlefield Intel, start a New Skirmish, or switch to Squad Builder, Tutorial Dojo, or Combat Lab.</p>}
             >
-              <Home className="h-3.5 w-3.5 text-amber-400" />
-              <span className="hidden sm:inline">Menu</span>
-            </button>
+              <button
+                onClick={() => setNavMenuOpen((v) => !v)}
+                className="flex h-9 items-center gap-1 rounded-xl border border-zinc-700/80 bg-zinc-950/90 px-2.5 text-[11px] font-bold text-zinc-200 backdrop-blur hover:border-amber-400"
+              >
+                <Home className="h-3.5 w-3.5 text-amber-400" />
+                <span className="hidden sm:inline">Menu</span>
+              </button>
+            </TacticalTooltip>
             {navMenuOpen && (
               <div className="absolute right-0 top-11 z-40 w-48 space-y-1 rounded-xl border border-zinc-700 bg-zinc-950/96 p-2 text-xs shadow-2xl backdrop-blur">
                 <button
@@ -925,17 +1077,27 @@ export function TabletopView({
 
             <div className="flex flex-wrap items-center gap-1.5">
               {eligibleCommandMechs.map((m) => (
-                <button
+                <TacticalTooltip
                   key={m.id}
-                  onClick={() => setSelectedCommandMechId(m.id)}
-                  className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${
-                    effectiveCommandMech?.id === m.id
-                      ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                      : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
-                  }`}
+                  title={`Issuing Mech: ${m.callsign}`}
+                  badge={`CMD ×${m.commandTokens}`}
+                  body={
+                    <p>
+                      Has <strong>{m.commandTokens} Command Token(s)</strong> left this round. Select this Mech, pick an allied Drone, then tap any glowing cyan tile to order it to move.
+                    </p>
+                  }
                 >
-                  {m.callsign} (×{m.commandTokens})
-                </button>
+                  <button
+                    onClick={() => setSelectedCommandMechId(m.id)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${
+                      effectiveCommandMech?.id === m.id
+                        ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                        : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {m.callsign} (×{m.commandTokens})
+                  </button>
+                </TacticalTooltip>
               ))}
 
               <span className="mx-0.5 text-zinc-600">→</span>
@@ -943,26 +1105,43 @@ export function TabletopView({
               {state.units
                 .filter((u) => u.kind === 'drone' && !u.destroyed && u.side === state.activeTurnSide)
                 .map((d) => (
-                  <button
+                  <TacticalTooltip
                     key={d.id}
-                    disabled={d.receivedCommandThisPhase}
-                    onClick={() => setSelectedUnitId(d.id)}
-                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-35 ${
-                      selectedDroneForCommand?.id === d.id
-                        ? 'border-cyan-400 bg-cyan-500/20 text-cyan-100'
-                        : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-cyan-500/50'
-                    }`}
+                    title={`Allied Drone: ${d.callsign}`}
+                    badge={d.receivedCommandThisPhase ? 'Moved ✓' : `Move ${d.drone?.move ?? 4}`}
+                    body={
+                      <p>
+                        {d.receivedCommandThisPhase
+                          ? 'Already received a Command order this phase (max 1 per Drone per round).'
+                          : `Can move up to ${d.drone?.move ?? 4} tiles when ordered by a Mech spending 1 Command Token. Tap this Drone, then click a highlighted cyan tile.`}
+                      </p>
+                    }
                   >
-                    {d.callsign} {d.receivedCommandThisPhase ? '✓' : `(M${d.drone?.move ?? 4})`}
-                  </button>
+                    <button
+                      disabled={d.receivedCommandThisPhase}
+                      onClick={() => setSelectedUnitId(d.id)}
+                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-35 ${
+                        selectedDroneForCommand?.id === d.id
+                          ? 'border-cyan-400 bg-cyan-500/20 text-cyan-100'
+                          : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-cyan-500/50'
+                      }`}
+                    >
+                      {d.callsign} {d.receivedCommandThisPhase ? '✓' : `(M${d.drone?.move ?? 4})`}
+                    </button>
+                  </TacticalTooltip>
                 ))}
 
-              <button
-                onClick={() => applyAction({ type: 'ISSUE_COMMAND_PASS', side: state.activeTurnSide })}
-                className="ml-2 flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-black uppercase tracking-wider text-zinc-950 hover:bg-amber-400"
+              <TacticalTooltip
+                title="Pass Command Phase"
+                body={<p>Finish issuing Drone commands for this side. Once both sides pass, the round moves to Planning Phase (Timing Dials).</p>}
               >
-                <Play className="h-3.5 w-3.5" /> Pass Command
-              </button>
+                <button
+                  onClick={() => applyAction({ type: 'ISSUE_COMMAND_PASS', side: state.activeTurnSide })}
+                  className="ml-2 flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-black uppercase tracking-wider text-zinc-950 hover:bg-amber-400"
+                >
+                  <Play className="h-3.5 w-3.5" /> Pass Command
+                </button>
+              </TacticalTooltip>
             </div>
           </div>
         </div>
@@ -983,29 +1162,51 @@ export function TabletopView({
               {legalTargets.map((t) => {
                 const targetU = state.units.find((u) => u.id === t.targetId)!;
                 return (
-                  <button
+                  <TacticalTooltip
                     key={t.targetId}
-                    onClick={() => {
-                      applyAction({
-                        type: 'PERFORM_ATTACK_ACTION',
-                        unitId: activeUnit.id,
-                        slot: armedAction.slot,
-                        action: armedAction.action,
-                        targetId: t.targetId,
-                        attackerFocus,
-                        defenderFocus,
-                      });
-                      setArmedAction(null);
-                    }}
-                    className="flex items-center gap-1.5 rounded-lg border border-red-400 bg-red-600/30 px-2.5 py-1 text-xs font-bold text-red-100 hover:bg-red-500/50"
+                    title={`Fire at ${targetU.callsign}`}
+                    badge={`Range ${t.range}`}
+                    body={
+                      <div className="space-y-1">
+                        <p>
+                          Fires <strong>{armedAction.action.name}</strong> ({armedAction.action.yellowDice} Yellow / {armedAction.action.redDice} Red d8).
+                        </p>
+                        {t.backAttack && (
+                          <p className="text-red-300">
+                            <strong>BACK ATTACK:</strong> Target loses Defensive Stance hollow shields and you may designate hit location!
+                          </p>
+                        )}
+                        {t.terrainProtection && (
+                          <p className="text-amber-300">
+                            <strong>+2W Terrain Cover:</strong> Intervening obstacle grants the defender +2 White Defense dice.
+                          </p>
+                        )}
+                      </div>
+                    }
                   >
-                    <Crosshair className="h-3.5 w-3.5" /> {targetU.callsign}
-                    <span className="font-mono text-[10px] text-red-200">
-                      R{t.range}
-                      {t.backAttack ? ' BACK' : ''}
-                      {t.terrainProtection ? ' +2W' : ''}
-                    </span>
-                  </button>
+                    <button
+                      onClick={() => {
+                        applyAction({
+                          type: 'PERFORM_ATTACK_ACTION',
+                          unitId: activeUnit.id,
+                          slot: armedAction.slot,
+                          action: armedAction.action,
+                          targetId: t.targetId,
+                          attackerFocus,
+                          defenderFocus,
+                        });
+                        setArmedAction(null);
+                      }}
+                      className="flex items-center gap-1.5 rounded-lg border border-red-400 bg-red-600/30 px-2.5 py-1 text-xs font-bold text-red-100 hover:bg-red-500/50"
+                    >
+                      <Crosshair className="h-3.5 w-3.5" /> {targetU.callsign}
+                      <span className="font-mono text-[10px] text-red-200">
+                        R{t.range}
+                        {t.backAttack ? ' BACK' : ''}
+                        {t.terrainProtection ? ' +2W' : ''}
+                      </span>
+                    </button>
+                  </TacticalTooltip>
                 );
               })}
             </div>
@@ -1016,40 +1217,73 @@ export function TabletopView({
             {/* Active Mech Identity + Ticks */}
             <div className="flex items-center gap-2.5 border-r border-zinc-800 pr-3">
               {pilotPortraitFor(activeUnit.mech.pilot.name) && (
-                <button
-                  onClick={() => centerCameraOn(activeUnit.pos)}
-                  title="Center camera on active mech (C)"
-                  className="shrink-0 rounded-xl ring-offset-zinc-950 hover:ring-2 hover:ring-amber-400 transition"
+                <TacticalTooltip
+                  title={`Center on ${activeUnit.callsign}`}
+                  badge="Key: C"
+                  body={<p>Pilot: <strong>{activeUnit.mech.pilot.name}</strong>. Click to focus the 3D camera on this active mech.</p>}
                 >
-                  <img
-                    src={pilotPortraitFor(activeUnit.mech.pilot.name)!}
-                    alt={activeUnit.mech.pilot.name}
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).style.display = 'none';
-                    }}
-                    className="h-11 w-11 rounded-xl border border-amber-500/50 object-cover"
-                  />
-                </button>
+                  <button
+                    onClick={() => centerCameraOn(activeUnit.pos)}
+                    className="shrink-0 rounded-xl ring-offset-zinc-950 hover:ring-2 hover:ring-amber-400 transition"
+                  >
+                    <img
+                      src={pilotPortraitFor(activeUnit.mech.pilot.name)!}
+                      alt={activeUnit.mech.pilot.name}
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).style.display = 'none';
+                      }}
+                      className="h-11 w-11 rounded-xl border border-amber-500/50 object-cover"
+                    />
+                  </button>
+                </TacticalTooltip>
               )}
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-black text-zinc-100">{activeUnit.callsign}</span>
-                  <button
-                    onClick={() => setDossierUnitId(activeUnit.id)}
-                    className="rounded bg-zinc-800 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-300 hover:bg-zinc-700"
+                  <TacticalTooltip
+                    title="Open Mech Sheet"
+                    body={<p>Inspect {activeUnit.callsign}&apos;s modular parts, Armor/Structure, weapons, and status tokens.</p>}
                   >
-                    Sheet
-                  </button>
+                    <button
+                      onClick={() => setDossierUnitId(activeUnit.id)}
+                      className="rounded bg-zinc-800 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-300 hover:bg-zinc-700"
+                    >
+                      Sheet
+                    </button>
+                  </TacticalTooltip>
                 </div>
                 <div className="mt-0.5 flex items-center gap-2 font-mono text-[11px]">
-                  <span className="text-amber-300 font-bold">{activeUnit.mech.stance.slice(0, 3).toUpperCase()}</span>
-                  <span className="text-emerald-300">L{activeUnit.mech.linkValue}/{activeUnit.mech.linkMax}</span>
-                  <span className={activeUnit.maneuverTicks > 0 ? 'text-sky-300 font-bold' : 'text-zinc-600'}>
-                    ✖{activeUnit.maneuverTicks}
-                  </span>
-                  <span className={activeUnit.actionTicks > 0 ? 'text-amber-300 font-bold' : 'text-zinc-600'}>
-                    ■{activeUnit.actionTicks}
-                  </span>
+                  <TacticalTooltip
+                    title={`${activeUnit.mech.stance.toUpperCase()} Stance`}
+                    body={<p>{STANCE_EXPLANATIONS[activeUnit.mech.stance]}</p>}
+                  >
+                    <span className="cursor-help text-amber-300 font-bold">{activeUnit.mech.stance.slice(0, 3).toUpperCase()}</span>
+                  </TacticalTooltip>
+                  <TacticalTooltip
+                    title="Link Value (L)"
+                    badge={`${activeUnit.mech.linkValue}/${activeUnit.mech.linkMax}`}
+                    body={<p>Power & neural sync. At <strong>L ≥ 2</strong> you can toggle <strong>Focus</strong> to reroll weak dice for 1 Link. Use <strong>+1L Stabilize</strong> to recharge.</p>}
+                  >
+                    <span className="cursor-help text-emerald-300">L{activeUnit.mech.linkValue}/{activeUnit.mech.linkMax}</span>
+                  </TacticalTooltip>
+                  <TacticalTooltip
+                    title="Maneuver Ticks (✖)"
+                    badge={`${activeUnit.maneuverTicks} left`}
+                    body={<p><strong>✖ Maneuver Tick</strong> is spent to <strong>Move</strong> across tiles or change <strong>Facing (N/E/S/W)</strong>. Each mech gets 1 Maneuver Tick per activation.</p>}
+                  >
+                    <span className={`cursor-help ${activeUnit.maneuverTicks > 0 ? 'text-sky-300 font-bold' : 'text-zinc-600'}`}>
+                      ✖{activeUnit.maneuverTicks}
+                    </span>
+                  </TacticalTooltip>
+                  <TacticalTooltip
+                    title="Action Ticks (■)"
+                    badge={`${activeUnit.actionTicks} left`}
+                    body={<p><strong>■ Action Ticks</strong> power attacks, projectiles, special Move Actions, Stabilize (+1L), and EW Jam. Each mech gets 2 Action Ticks per activation.</p>}
+                  >
+                    <span className={`cursor-help ${activeUnit.actionTicks > 0 ? 'text-amber-300 font-bold' : 'text-zinc-600'}`}>
+                      ■{activeUnit.actionTicks}
+                    </span>
+                  </TacticalTooltip>
                 </div>
               </div>
             </div>
@@ -1057,36 +1291,59 @@ export function TabletopView({
             {/* Horizontal Action Buttons Strip */}
             <div className="flex flex-1 flex-wrap items-center gap-1.5">
               {/* Maneuver + Facing */}
-              <button
-                disabled={activeUnit.maneuverTicks < 1 || getMechManeuverRange(activeUnit) <= 0}
-                onClick={() => {
-                  setArmedAction(null);
-                  setArmedMoveAction(null);
-                  setArmedProjectile(null);
-                  setManeuverArmed((v) => !v);
-                }}
-                className={`flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition disabled:opacity-30 ${
-                  maneuverArmed
-                    ? 'border-sky-400 bg-sky-500/25 text-sky-100'
-                    : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-sky-400'
-                }`}
+              <TacticalTooltip
+                title="Basic Maneuver Move"
+                badge="Costs 1 ✖"
+                body={
+                  <p>
+                    Spend your <strong>✖ Maneuver Tick</strong> to move up to{' '}
+                    <strong>{getMechManeuverRange(activeUnit)} tiles</strong>
+                    {activeUnit.mech.stance === 'mobility' ? ' (doubled by Mobility Stance!)' : ''}. Click this button, then click any glowing blue tile on the board.
+                  </p>
+                }
+                footer={activeUnit.maneuverTicks < 1 ? 'No Maneuver Ticks remaining this activation.' : undefined}
               >
-                <Compass className="h-3.5 w-3.5 text-sky-400" />
-                {maneuverArmed ? 'Tap Tile' : `Move (${getMechManeuverRange(activeUnit)})`}
-              </button>
+                <button
+                  disabled={activeUnit.maneuverTicks < 1 || getMechManeuverRange(activeUnit) <= 0}
+                  onClick={() => {
+                    setArmedAction(null);
+                    setArmedMoveAction(null);
+                    setArmedProjectile(null);
+                    setManeuverArmed((v) => !v);
+                  }}
+                  className={`flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition disabled:opacity-30 ${
+                    maneuverArmed
+                      ? 'border-sky-400 bg-sky-500/25 text-sky-100'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-sky-400'
+                  }`}
+                >
+                  <Compass className="h-3.5 w-3.5 text-sky-400" />
+                  {maneuverArmed ? 'Tap Tile' : `Move (${getMechManeuverRange(activeUnit)})`}
+                </button>
+              </TacticalTooltip>
 
               {activeUnit.maneuverTicks > 0 && (
                 <div className="flex items-center rounded-xl border border-zinc-800 bg-zinc-900 p-0.5">
                   {(['N', 'E', 'S', 'W'] as Facing[]).map((f) => (
-                    <button
+                    <TacticalTooltip
                       key={f}
-                      disabled={activeUnit.facing === f}
-                      onClick={() => applyAction({ type: 'CHANGE_FACING', unitId: activeUnit.id, facing: f })}
-                      title={`Face ${f} (costs Maneuver Tick)`}
-                      className="h-8 w-7 rounded-lg font-mono text-[11px] font-bold text-zinc-300 hover:bg-zinc-800 hover:text-amber-300 disabled:bg-amber-500/20 disabled:text-amber-300"
+                      title={`Turn to Face ${f === 'N' ? 'North' : f === 'E' ? 'East' : f === 'S' ? 'South' : 'West'}`}
+                      badge="Costs 1 ✖"
+                      body={
+                        <p>
+                          Rotates your 90° Front Firing Arc toward <strong>{f}</strong> to line up weapons and protect your rear from Back Attacks.
+                        </p>
+                      }
+                      footer={activeUnit.facing === f ? 'Already facing this direction.' : undefined}
                     >
-                      {f}
-                    </button>
+                      <button
+                        disabled={activeUnit.facing === f}
+                        onClick={() => applyAction({ type: 'CHANGE_FACING', unitId: activeUnit.id, facing: f })}
+                        className="h-8 w-7 rounded-lg font-mono text-[11px] font-bold text-zinc-300 hover:bg-zinc-800 hover:text-amber-300 disabled:bg-amber-500/20 disabled:text-amber-300"
+                      >
+                        {f}
+                      </button>
+                    </TacticalTooltip>
                   ))}
                 </div>
               )}
@@ -1096,42 +1353,65 @@ export function TabletopView({
                 const check = canMechPerformActionNow(activeUnit, item.action, state);
                 const targets = check.legal ? getLegalAttackTargets(activeUnit, item.action, state) : [];
                 const isArmed = armedAction?.action.id === item.action.id;
+                const lockReason = !check.legal
+                  ? check.reason
+                  : targets.length === 0
+                    ? 'No legal enemy in Range, Front Arc, or Line of Sight.'
+                    : null;
                 return (
-                  <button
+                  <TacticalTooltip
                     key={`${item.slot}-${item.action.id}-${idx}`}
-                    disabled={!check.legal || targets.length === 0}
-                    title={
-                      !check.legal
-                        ? check.reason
-                        : targets.length === 0
-                          ? 'No legal enemy in Range/Arc/LoS'
-                          : `${item.action.name} (${item.action.yellowDice}Y/${item.action.redDice}R, R${item.action.range})`
+                    title={item.action.name}
+                    badge={`${item.action.type} • ${item.slot.toUpperCase()}`}
+                    body={
+                      <div className="space-y-1">
+                        <p>
+                          Rolls <strong className="text-amber-300">{item.action.yellowDice} Yellow (Precision)</strong> &amp;{' '}
+                          <strong className="text-red-300">{item.action.redDice} Red (Heavy)</strong> d8 dice at{' '}
+                          <strong>{item.action.range === 0 ? 'Adjacent Melee' : `Range ${item.action.range}`}</strong>.
+                        </p>
+                        {item.action.description && (
+                          <p className="text-zinc-300">{item.action.description}</p>
+                        )}
+                        {lockReason && (
+                          <p className="font-semibold text-red-300">Locked: {lockReason}</p>
+                        )}
+                      </div>
                     }
-                    onClick={() => {
-                      setManeuverArmed(false);
-                      setArmedMoveAction(null);
-                      setArmedProjectile(null);
-                      setArmedAction(isArmed ? null : { slot: item.slot, action: item.action });
-                    }}
-                    className={`flex h-10 flex-col justify-center rounded-xl border px-3 text-left transition disabled:opacity-30 ${
-                      isArmed
-                        ? 'border-red-400 bg-red-500/25 text-red-100 ring-1 ring-red-400'
-                        : 'border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-amber-400'
-                    }`}
+                    footer={
+                      !lockReason
+                        ? `Costs 1 ■ Action Tick • ${targets.length} valid target(s) in sight`
+                        : 'Costs 1 ■ Action Tick'
+                    }
                   >
-                    <div className="flex items-center gap-1.5 text-[11px] font-black leading-tight">
-                      <Swords className="h-3 w-3 text-amber-400" />
-                      <span className="max-w-[130px] truncate">{item.action.name}</span>
-                      {targets.length > 0 && (
-                        <span className="rounded-full bg-red-500/30 px-1.5 text-[9px] font-mono text-red-200">
-                          {targets.length}
-                        </span>
-                      )}
-                    </div>
-                    <div className="font-mono text-[9px] text-amber-300/90">
-                      {item.action.yellowDice}Y/{item.action.redDice}R • R{item.action.range === 0 ? 'Melee' : item.action.range}
-                    </div>
-                  </button>
+                    <button
+                      disabled={!check.legal || targets.length === 0}
+                      onClick={() => {
+                        setManeuverArmed(false);
+                        setArmedMoveAction(null);
+                        setArmedProjectile(null);
+                        setArmedAction(isArmed ? null : { slot: item.slot, action: item.action });
+                      }}
+                      className={`flex h-10 flex-col justify-center rounded-xl border px-3 text-left transition disabled:opacity-30 ${
+                        isArmed
+                          ? 'border-red-400 bg-red-500/25 text-red-100 ring-1 ring-red-400'
+                          : 'border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-amber-400'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 text-[11px] font-black leading-tight">
+                        <Swords className="h-3 w-3 text-amber-400" />
+                        <span className="max-w-[130px] truncate">{item.action.name}</span>
+                        {targets.length > 0 && (
+                          <span className="rounded-full bg-red-500/30 px-1.5 text-[9px] font-mono text-red-200">
+                            {targets.length}
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-mono text-[9px] text-amber-300/90">
+                        {item.action.yellowDice}Y/{item.action.redDice}R • R{item.action.range === 0 ? 'Melee' : item.action.range}
+                      </div>
+                    </button>
+                  </TacticalTooltip>
                 );
               })}
 
@@ -1141,29 +1421,44 @@ export function TabletopView({
                 const isArmed = armedProjectile?.action.id === item.action.id;
                 const ammoLeft = item.action.ammo ? activeUnit.ammoRemaining[item.action.id] ?? 0 : null;
                 return (
-                  <button
+                  <TacticalTooltip
                     key={`proj-${item.slot}-${idx}`}
-                    disabled={!check.legal}
-                    onClick={() => {
-                      setManeuverArmed(false);
-                      setArmedAction(null);
-                      setArmedMoveAction(null);
-                      setArmedProjectile(isArmed ? null : item);
-                    }}
-                    className={`flex h-10 flex-col justify-center rounded-xl border px-3 text-left transition disabled:opacity-30 ${
-                      isArmed
-                        ? 'border-orange-400 bg-orange-500/25 text-orange-100'
-                        : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-orange-400'
-                    }`}
+                    title={item.projectileCard.name}
+                    badge={`Projectile • R${item.action.range ?? 6}`}
+                    body={
+                      <div className="space-y-1">
+                        <p>
+                          Launches a guided ordnance token up to <strong>Range {item.action.range ?? 6}</strong>. In the <strong>Delay Phase</strong> it seeks nearby enemies and detonates for Explosion Damage!
+                        </p>
+                        {item.action.description && <p className="text-zinc-300">{item.action.description}</p>}
+                        {!check.legal && <p className="font-semibold text-red-300">Locked: {check.reason}</p>}
+                      </div>
+                    }
+                    footer={`Costs 1 ■ Action Tick${ammoLeft !== null ? ` • Ammo remaining: ${ammoLeft}` : ''}`}
                   >
-                    <div className="flex items-center gap-1 text-[11px] font-black leading-tight">
-                      <Rocket className="h-3 w-3 text-orange-400" />
-                      <span className="max-w-[110px] truncate">{item.projectileCard.name}</span>
-                    </div>
-                    <div className="font-mono text-[9px] text-orange-300">
-                      R{item.action.range ?? 6}{ammoLeft !== null ? ` • ×${ammoLeft}` : ''}
-                    </div>
-                  </button>
+                    <button
+                      disabled={!check.legal}
+                      onClick={() => {
+                        setManeuverArmed(false);
+                        setArmedAction(null);
+                        setArmedMoveAction(null);
+                        setArmedProjectile(isArmed ? null : item);
+                      }}
+                      className={`flex h-10 flex-col justify-center rounded-xl border px-3 text-left transition disabled:opacity-30 ${
+                        isArmed
+                          ? 'border-orange-400 bg-orange-500/25 text-orange-100'
+                          : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-orange-400'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1 text-[11px] font-black leading-tight">
+                        <Rocket className="h-3 w-3 text-orange-400" />
+                        <span className="max-w-[110px] truncate">{item.projectileCard.name}</span>
+                      </div>
+                      <div className="font-mono text-[9px] text-orange-300">
+                        R{item.action.range ?? 6}{ammoLeft !== null ? ` • ×${ammoLeft}` : ''}
+                      </div>
+                    </button>
+                  </TacticalTooltip>
                 );
               })}
 
@@ -1172,71 +1467,117 @@ export function TabletopView({
                 const check = canMechPerformActionNow(activeUnit, item.action, state);
                 const isArmed = armedMoveAction?.action.id === item.action.id;
                 return (
-                  <button
+                  <TacticalTooltip
                     key={`mv-${item.slot}-${idx}`}
-                    disabled={!check.legal}
-                    onClick={() => {
-                      setManeuverArmed(false);
-                      setArmedAction(null);
-                      setArmedProjectile(null);
-                      setArmedMoveAction(isArmed ? null : item);
-                    }}
-                    className={`flex h-10 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold disabled:opacity-30 ${
-                      isArmed
-                        ? 'border-sky-400 bg-sky-500/25 text-sky-100'
-                        : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-sky-400'
-                    }`}
+                    title={item.action.name}
+                    badge={`Move Action • R${item.action.range}`}
+                    body={
+                      <div className="space-y-1">
+                        <p>
+                          Special chassis movement up to <strong>{item.action.range} tiles</strong> using an <strong>■ Action Tick</strong> instead of your Maneuver Tick.
+                        </p>
+                        {item.action.description && <p className="text-zinc-300">{item.action.description}</p>}
+                        {!check.legal && <p className="font-semibold text-red-300">Locked: {check.reason}</p>}
+                      </div>
+                    }
+                    footer="Costs 1 ■ Action Tick"
                   >
-                    <Compass className="h-3.5 w-3.5 text-sky-400" />
-                    {item.action.name.replace('Basic ', '')} ({item.action.range})
-                  </button>
+                    <button
+                      disabled={!check.legal}
+                      onClick={() => {
+                        setManeuverArmed(false);
+                        setArmedAction(null);
+                        setArmedProjectile(null);
+                        setArmedMoveAction(isArmed ? null : item);
+                      }}
+                      className={`flex h-10 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold disabled:opacity-30 ${
+                        isArmed
+                          ? 'border-sky-400 bg-sky-500/25 text-sky-100'
+                          : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-sky-400'
+                      }`}
+                    >
+                      <Compass className="h-3.5 w-3.5 text-sky-400" />
+                      {item.action.name.replace('Basic ', '')} ({item.action.range})
+                    </button>
+                  </TacticalTooltip>
                 );
               })}
 
               {/* Stabilize & EW Jam */}
               {activeMechCanStabilize && (
-                <button
-                  onClick={() => applyAction({ type: 'PERFORM_STABILIZE', unitId: activeUnit.id })}
-                  className="flex h-10 items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-950/50 px-2.5 text-[11px] font-bold text-emerald-200 hover:border-emerald-400"
+                <TacticalTooltip
+                  title="Stabilize (+1 Link)"
+                  badge="Tactical • 1 ■"
+                  body={<p>Spend 1 Action Tick to restore <strong>+1 Link Value</strong> (up to Link Max), fueling Focus rerolls and preventing Shutdown.</p>}
                 >
-                  <Shield className="h-3.5 w-3.5" /> +1L
-                </button>
+                  <button
+                    onClick={() => applyAction({ type: 'PERFORM_STABILIZE', unitId: activeUnit.id })}
+                    className="flex h-10 items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-950/50 px-2.5 text-[11px] font-bold text-emerald-200 hover:border-emerald-400"
+                  >
+                    <Shield className="h-3.5 w-3.5" /> +1L
+                  </button>
+                </TacticalTooltip>
               )}
               {activeMechCanEwJam && (
-                <button
-                  onClick={() => {
-                    const enemy = state.units.find(
-                      (e) => e.kind === 'mech' && !e.destroyed && e.side !== activeUnit.side
-                    );
-                    if (enemy) applyAction({ type: 'PERFORM_EW_JAM', unitId: activeUnit.id, targetId: enemy.id });
-                  }}
-                  className="flex h-10 items-center gap-1 rounded-xl border border-cyan-500/40 bg-cyan-950/50 px-2.5 text-[11px] font-bold text-cyan-200 hover:border-cyan-400"
+                <TacticalTooltip
+                  title="Electronic Warfare Jam"
+                  badge="Tactical • 1 ■"
+                  body={
+                    <p>
+                      Triggers an <strong>EW Counter-Roll</strong> using Yellow dice equal to each mech&apos;s Electronic Value. More <strong>⚡ Lightning</strong> wins (then <strong>♦ Light Hits</strong>, ties to initiator) to jam the enemy&apos;s Link or inflict Fragile!
+                    </p>
+                  }
                 >
-                  <Radio className="h-3.5 w-3.5" /> Jam
-                </button>
+                  <button
+                    onClick={() => {
+                      const enemy = state.units.find(
+                        (e) => e.kind === 'mech' && !e.destroyed && e.side !== activeUnit.side
+                      );
+                      if (enemy) applyAction({ type: 'PERFORM_EW_JAM', unitId: activeUnit.id, targetId: enemy.id });
+                    }}
+                    className="flex h-10 items-center gap-1 rounded-xl border border-cyan-500/40 bg-cyan-950/50 px-2.5 text-[11px] font-bold text-cyan-200 hover:border-cyan-400"
+                  >
+                    <Radio className="h-3.5 w-3.5" /> Jam
+                  </button>
+                </TacticalTooltip>
               )}
 
               {/* Focus Reroll Toggle (only when Link >= 2) */}
               {activeUnit.mech.linkValue >= 2 && (
-                <label className="flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-violet-500/40 bg-violet-950/40 px-2.5 text-[11px] font-bold text-violet-200">
-                  <input
-                    type="checkbox"
-                    checked={attackerFocus}
-                    onChange={(e) => setAttackerFocus(e.target.checked)}
-                    className="accent-violet-500"
-                  />
-                  Focus
-                </label>
+                <TacticalTooltip
+                  title="Focus Reroll"
+                  badge="Costs 1 Link"
+                  body={
+                    <p>
+                      When checked, your next attack spends <strong>1 Link Value</strong> (requires L ≥ 2) to automatically reroll blank or inactive Yellow/Red dice for higher penetration odds!
+                    </p>
+                  }
+                >
+                  <label className="flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-violet-500/40 bg-violet-950/40 px-2.5 text-[11px] font-bold text-violet-200">
+                    <input
+                      type="checkbox"
+                      checked={attackerFocus}
+                      onChange={(e) => setAttackerFocus(e.target.checked)}
+                      className="accent-violet-500"
+                    />
+                    Focus
+                  </label>
+                </TacticalTooltip>
               )}
             </div>
 
             {/* End Activation CTA */}
-            <button
-              onClick={() => applyAction({ type: 'END_ACTIVATION' })}
-              className="h-10 shrink-0 rounded-xl bg-zinc-800 px-4 text-xs font-black uppercase tracking-wider text-zinc-100 hover:bg-amber-500 hover:text-zinc-950 transition"
+            <TacticalTooltip
+              title="End Activation"
+              body={<p>Finish {activeUnit.callsign}&apos;s turn (forfeiting any unused ✖ / ■ ticks) and pass control to the next unit in Timing order.</p>}
             >
-              End Turn →
-            </button>
+              <button
+                onClick={() => applyAction({ type: 'END_ACTIVATION' })}
+                className="h-10 shrink-0 rounded-xl bg-zinc-800 px-4 text-xs font-black uppercase tracking-wider text-zinc-100 hover:bg-amber-500 hover:text-zinc-950 transition"
+              >
+                End Turn →
+              </button>
+            </TacticalTooltip>
           </div>
         </div>
       )}
@@ -1378,18 +1719,31 @@ export function TabletopView({
                               {TIMING_ORDER.map((t) => {
                                 const init = m.mech?.pilot.initiative[t] ?? 9;
                                 const selected = m.selectedTiming === t;
+                                const info = TIMING_EXPLANATIONS[t];
                                 return (
-                                  <button
+                                  <TacticalTooltip
                                     key={t}
-                                    onClick={() => applyAction({ type: 'SET_TIMING_DIAL', unitId: m.id, timing: t })}
-                                    className={`rounded-lg border px-1.5 py-1.5 text-[10px] font-bold uppercase transition ${
-                                      selected
-                                        ? 'border-amber-400 bg-amber-500/25 text-amber-100'
-                                        : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
-                                    }`}
+                                    block
+                                    title={info?.label ?? t.toUpperCase()}
+                                    badge={`#${info?.order ?? ''} • Init ${init}`}
+                                    body={
+                                      <p>
+                                        {info?.desc} Pilot <strong>{m.mech?.pilot.name}</strong> has Initiative{' '}
+                                        <strong>{init}</strong> here (lower number breaks ties first).
+                                      </p>
+                                    }
                                   >
-                                    {t.slice(0, 4)} <span className="font-mono text-zinc-300">({init})</span>
-                                  </button>
+                                    <button
+                                      onClick={() => applyAction({ type: 'SET_TIMING_DIAL', unitId: m.id, timing: t })}
+                                      className={`w-full rounded-lg border px-1.5 py-1.5 text-[10px] font-bold uppercase transition ${
+                                        selected
+                                          ? 'border-amber-400 bg-amber-500/25 text-amber-100'
+                                          : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                                      }`}
+                                    >
+                                      {t.slice(0, 4)} <span className="font-mono text-zinc-300">({init})</span>
+                                    </button>
+                                  </TacticalTooltip>
                                 );
                               })}
                             </div>
@@ -1440,20 +1794,27 @@ export function TabletopView({
 
             <div className="grid gap-3 p-5 sm:grid-cols-3">
               {STANCE_CARDS.map((st) => (
-                <button
+                <TacticalTooltip
                   key={st.id}
-                  onClick={() =>
-                    activeUnit.mech?.stance === 'shutdown'
-                      ? applyAction({ type: 'REBOOT_MECH', unitId: activeUnit.id, newStance: st.id })
-                      : applyAction({ type: 'CHOOSE_STANCE', unitId: activeUnit.id, stance: st.id })
-                  }
-                  className={`flex flex-col justify-between rounded-xl border-2 p-3.5 text-left transition ${st.accent}`}
+                  block
+                  title={`${st.title} Stance`}
+                  badge="Activation Choice"
+                  body={<p>{STANCE_EXPLANATIONS[st.id]}</p>}
                 >
-                  <div className="text-sm font-black uppercase tracking-wider">
-                    {activeUnit.mech?.stance === 'shutdown' ? `Reboot → ${st.title}` : st.title}
-                  </div>
-                  <p className="mt-2 text-[11px] leading-snug opacity-85">{st.summary}</p>
-                </button>
+                  <button
+                    onClick={() =>
+                      activeUnit.mech?.stance === 'shutdown'
+                        ? applyAction({ type: 'REBOOT_MECH', unitId: activeUnit.id, newStance: st.id })
+                        : applyAction({ type: 'CHOOSE_STANCE', unitId: activeUnit.id, stance: st.id })
+                    }
+                    className={`flex h-full w-full flex-col justify-between rounded-xl border-2 p-3.5 text-left transition ${st.accent}`}
+                  >
+                    <div className="text-sm font-black uppercase tracking-wider">
+                      {activeUnit.mech?.stance === 'shutdown' ? `Reboot → ${st.title}` : st.title}
+                    </div>
+                    <p className="mt-2 text-[11px] leading-snug opacity-85">{st.summary}</p>
+                  </button>
+                </TacticalTooltip>
               ))}
             </div>
           </div>

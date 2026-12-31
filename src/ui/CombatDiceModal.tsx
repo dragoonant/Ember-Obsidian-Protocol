@@ -3,6 +3,8 @@ import { ChevronDown, ChevronUp, Crosshair, Dices, Shield, Sparkles, Swords, Zap
 import { audio } from '../audio/audio';
 import { formatDieFace, isHollowActive } from '../engine/dice';
 import type { AttackResolution, DieColor, PartSlot, RolledDie, Stance } from '../engine/types';
+import { describeRolledDie } from './diceTooltips';
+import { TacticalTooltip } from './TacticalTooltip';
 
 export interface CombatModalPayload {
   id: number;
@@ -70,34 +72,48 @@ function AnimatedDieChip({
 
   const tumbleList = TUMBLE_GLYPHS[die.color];
   const glyph = revealed ? finalGlyph : tumbleList[(tick + index * 3) % tumbleList.length];
+  const tip = describeRolledDie(die, stance);
 
   return (
-    <div
-      className={`relative flex h-14 min-w-14 flex-col items-center justify-center rounded-xl border-2 px-2.5 font-mono text-base font-black shadow-lg transition-all duration-200 ${DIE_STYLE[die.color]} ${
-        !revealed
-          ? 'scale-95 rotate-6 opacity-85'
-          : hollowActivated
-            ? 'scale-105 ring-2 ring-amber-300 ring-offset-2 ring-offset-zinc-950'
-            : 'scale-100 rotate-0'
-      }`}
+    <TacticalTooltip
+      title={tip.title}
+      badge={tip.badge}
+      body={
+        <div className="space-y-1">
+          {tip.lines.map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
+        </div>
+      }
+      footer={tip.footer}
     >
-      <span className="leading-none">{glyph}</span>
-      {revealed && hollowActivated && (
-        <span className="mt-1 rounded bg-amber-400/25 px-1 text-[8px] font-sans font-black uppercase tracking-wider text-amber-200">
-          STANCE
-        </span>
-      )}
-      {revealed && die.exchangedTo && (
-        <span className="mt-1 rounded bg-emerald-400/25 px-1 text-[8px] font-sans font-black uppercase tracking-wider text-emerald-200">
-          EXCH
-        </span>
-      )}
-      {revealed && die.rerolled && (
-        <span className="absolute -right-1.5 -top-1.5 rounded-full border border-violet-300 bg-violet-600 px-1.5 py-0.5 text-[8px] font-sans font-black text-white shadow">
-          FOCUS
-        </span>
-      )}
-    </div>
+      <div
+        className={`relative flex h-14 min-w-14 cursor-help flex-col items-center justify-center rounded-xl border-2 px-2.5 font-mono text-base font-black shadow-lg transition-all duration-200 ${DIE_STYLE[die.color]} ${
+          !revealed
+            ? 'scale-95 rotate-6 opacity-85'
+            : hollowActivated
+              ? 'scale-105 ring-2 ring-amber-300 ring-offset-2 ring-offset-zinc-950'
+              : 'scale-100 rotate-0'
+        }`}
+      >
+        <span className="leading-none">{glyph}</span>
+        {revealed && hollowActivated && (
+          <span className="mt-1 rounded bg-amber-400/25 px-1 text-[8px] font-sans font-black uppercase tracking-wider text-amber-200">
+            STANCE
+          </span>
+        )}
+        {revealed && die.exchangedTo && (
+          <span className="mt-1 rounded bg-emerald-400/25 px-1 text-[8px] font-sans font-black uppercase tracking-wider text-emerald-200">
+            EXCH
+          </span>
+        )}
+        {revealed && die.rerolled && (
+          <span className="absolute -right-1.5 -top-1.5 rounded-full border border-violet-300 bg-violet-600 px-1.5 py-0.5 text-[8px] font-sans font-black text-white shadow">
+            FOCUS
+          </span>
+        )}
+      </div>
+    </TacticalTooltip>
   );
 }
 
@@ -229,10 +245,21 @@ export function CombatDiceModal({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-[11px] font-bold text-zinc-200">
-              <Crosshair className="h-3.5 w-3.5 text-red-400" />
-              HIT LOC: {SLOT_NAME[combat.targetSlot].toUpperCase()}
-            </span>
+            <TacticalTooltip
+              title="Black Hit Location Die"
+              badge={SLOT_NAME[combat.targetSlot]}
+              body={
+                <p>
+                  Determines which modular part defends and takes Penetration damage ({combat.damageResult.targetPartName}). Destroyed Arms or Backpacks physically blow off the mech!
+                </p>
+              }
+              footer="Hover or long-tap any die below to inspect its rolled symbols."
+            >
+              <span className="inline-flex cursor-help items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-[11px] font-bold text-zinc-200">
+                <Crosshair className="h-3.5 w-3.5 text-red-400" />
+                HIT LOC: {SLOT_NAME[combat.targetSlot].toUpperCase()}
+              </span>
+            </TacticalTooltip>
           </div>
         </div>
 
@@ -310,28 +337,62 @@ export function CombatDiceModal({
             <div className="space-y-3">
               {/* Offset Equation Bar */}
               <div className="grid grid-cols-3 gap-2 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3 text-center text-xs">
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Incoming Hits</div>
-                  <div className="mt-0.5 font-mono text-sm font-black text-amber-200">
-                    {combat.offsets.heavyHitsTotal}✸ · {combat.offsets.lightHitsTotal}♦
+                <TacticalTooltip
+                  block
+                  title="Incoming Attack Hits"
+                  badge="✸ / ♦"
+                  body={
+                    <p>
+                      <strong>✸ Heavy Hits</strong> bypass White Armor completely (only Blue Dodge stops them).{' '}
+                      <strong>♦ Light Hits</strong> can be blocked by either White Armor (🛡) or Blue Dodge (↪).
+                    </p>
+                  }
+                >
+                  <div className="w-full cursor-help">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Incoming Hits</div>
+                    <div className="mt-0.5 font-mono text-sm font-black text-amber-200">
+                      {combat.offsets.heavyHitsTotal}✸ · {combat.offsets.lightHitsTotal}♦
+                    </div>
                   </div>
-                </div>
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Offset By Defense</div>
-                  <div className="mt-0.5 font-mono text-sm font-black text-sky-300">
-                    -{combat.offsets.defenseUsedOnLight}🛡 · -{combat.offsets.dodgeUsedOnHeavy + combat.offsets.dodgeUsedOnLight}↪
+                </TacticalTooltip>
+                <TacticalTooltip
+                  block
+                  title="Defense & Dodge Offsets"
+                  badge="🛡 / ↪"
+                  body={
+                    <p>
+                      Each <strong>🛡 White Defense</strong> cancels 1 Light Hit (♦). Each <strong>↪ Blue Dodge</strong> cancels 1 of ANY icon—Heavy Hits first, then Light Hits.
+                    </p>
+                  }
+                >
+                  <div className="w-full cursor-help">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Offset By Defense</div>
+                    <div className="mt-0.5 font-mono text-sm font-black text-sky-300">
+                      -{combat.offsets.defenseUsedOnLight}🛡 · -{combat.offsets.dodgeUsedOnHeavy + combat.offsets.dodgeUsedOnLight}↪
+                    </div>
                   </div>
-                </div>
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Unoffset Damage</div>
-                  <div
-                    className={`mt-0.5 font-mono text-sm font-black ${
-                      combat.offsets.penetration ? 'text-red-400' : 'text-emerald-400'
-                    }`}
-                  >
-                    {combat.offsets.unoffsetHeavyHits}✸ · {combat.offsets.unoffsetLightHits}♦
+                </TacticalTooltip>
+                <TacticalTooltip
+                  block
+                  title="Binary Penetration Check"
+                  badge={combat.offsets.penetration ? 'PEN' : 'SAFE'}
+                  body={
+                    <p>
+                      Ember uses <strong>Binary Penetration</strong> (not HP): if even <strong>1</strong> Heavy or Light Hit goes un-offset, the hit Part becomes <strong>DAMAGED</strong> (or <strong>DESTROYED</strong> if already Damaged or Structure 0).
+                    </p>
+                  }
+                >
+                  <div className="w-full cursor-help">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Unoffset Damage</div>
+                    <div
+                      className={`mt-0.5 font-mono text-sm font-black ${
+                        combat.offsets.penetration ? 'text-red-400' : 'text-emerald-400'
+                      }`}
+                    >
+                      {combat.offsets.unoffsetHeavyHits}✸ · {combat.offsets.unoffsetLightHits}♦
+                    </div>
                   </div>
-                </div>
+                </TacticalTooltip>
               </div>
 
               {/* Outcome Verdict Banner */}

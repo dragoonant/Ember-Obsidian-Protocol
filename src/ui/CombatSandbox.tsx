@@ -22,6 +22,7 @@ import type {
 import { DioramaPreview } from '../scene/DioramaPreview';
 import { DiceTray } from './DiceTray';
 import { MechSheetCard } from './MechSheetCard';
+import { TacticalTooltip } from './TacticalTooltip';
 
 export function CombatSandbox() {
   const [attacker, setAttacker] = useState<CombatantMech>(() =>
@@ -254,62 +255,103 @@ export function CombatSandbox() {
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   {attackKind === 'firing' && (
                     <>
-                      <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 hover:border-zinc-700">
-                        <input
-                          type="checkbox"
-                          checked={terrainProtection}
-                          onChange={(e) => setTerrainProtection(e.target.checked)}
-                          className="accent-amber-500"
-                        />
-                        <span className="text-[11px] text-zinc-300">Terrain Cover (+2W)</span>
-                      </label>
-                      <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 hover:border-zinc-700">
-                        <input
-                          type="checkbox"
-                          checked={unitProtection}
-                          onChange={(e) => setUnitProtection(e.target.checked)}
-                          className="accent-amber-500"
-                        />
-                        <span className="text-[11px] text-zinc-300">Unit Cover (+2W)</span>
-                      </label>
+                      <TacticalTooltip
+                        block
+                        title="Terrain Cover (+2W)"
+                        badge="Defense Bonus"
+                        body={<p>Intervening terrain obstacle grants the defender <strong>+2 White Defense dice</strong> against Firing attacks.</p>}
+                      >
+                        <label className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 hover:border-zinc-700">
+                          <input
+                            type="checkbox"
+                            checked={terrainProtection}
+                            onChange={(e) => setTerrainProtection(e.target.checked)}
+                            className="accent-amber-500"
+                          />
+                          <span className="text-[11px] text-zinc-300">Terrain Cover (+2W)</span>
+                        </label>
+                      </TacticalTooltip>
+                      <TacticalTooltip
+                        block
+                        title="Unit Cover (+2W)"
+                        badge="Defense Bonus"
+                        body={<p>An allied unit in the line of fire provides partial cover, adding <strong>+2 White Defense dice</strong>.</p>}
+                      >
+                        <label className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 hover:border-zinc-700">
+                          <input
+                            type="checkbox"
+                            checked={unitProtection}
+                            onChange={(e) => setUnitProtection(e.target.checked)}
+                            className="accent-amber-500"
+                          />
+                          <span className="text-[11px] text-zinc-300">Unit Cover (+2W)</span>
+                        </label>
+                      </TacticalTooltip>
                     </>
                   )}
-                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 hover:border-zinc-700">
-                    <input
-                      type="checkbox"
-                      checked={backAttack}
-                      onChange={(e) => setBackAttack(e.target.checked)}
-                      className="accent-red-500"
-                    />
-                    <span className="text-[11px] text-zinc-300">Back Attack</span>
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 hover:border-zinc-700">
-                    <input
-                      type="checkbox"
-                      checked={autoCommitDamage}
-                      onChange={(e) => setAutoCommitDamage(e.target.checked)}
-                      className="accent-amber-500"
-                    />
-                    <span className="text-[11px] text-zinc-300">Auto-Apply Damage</span>
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 hover:border-zinc-700">
-                    <input
-                      type="checkbox"
-                      checked={attackerAutoFocus}
-                      onChange={(e) => setAttackerAutoFocus(e.target.checked)}
-                      className="accent-violet-500"
-                    />
-                    <span className="text-[11px] text-zinc-300">ATK Auto-Focus</span>
-                  </label>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 hover:border-zinc-700">
-                    <input
-                      type="checkbox"
-                      checked={defenderAutoFocus}
-                      onChange={(e) => setDefenderAutoFocus(e.target.checked)}
-                      className="accent-violet-500"
-                    />
-                    <span className="text-[11px] text-zinc-300">DEF Auto-Focus</span>
-                  </label>
+                  <TacticalTooltip
+                    block
+                    title="Back Attack"
+                    badge="Flank Bonus"
+                    body={<p>Attacking from behind disables the defender&apos;s Defensive Stance hollow shields and lets the attacker freely designate which body part is hit.</p>}
+                  >
+                    <label className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 hover:border-zinc-700">
+                      <input
+                        type="checkbox"
+                        checked={backAttack}
+                        onChange={(e) => setBackAttack(e.target.checked)}
+                        className="accent-red-500"
+                      />
+                      <span className="text-[11px] text-zinc-300">Back Attack</span>
+                    </label>
+                  </TacticalTooltip>
+                  <TacticalTooltip
+                    block
+                    title="Auto-Apply Damage"
+                    body={<p>Automatically commits penetration damage, blown-off parts, and Link costs onto the Mech sheets immediately after each roll.</p>}
+                  >
+                    <label className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 hover:border-zinc-700">
+                      <input
+                        type="checkbox"
+                        checked={autoCommitDamage}
+                        onChange={(e) => setAutoCommitDamage(e.target.checked)}
+                        className="accent-amber-500"
+                      />
+                      <span className="text-[11px] text-zinc-300">Auto-Apply Damage</span>
+                    </label>
+                  </TacticalTooltip>
+                  <TacticalTooltip
+                    block
+                    title="Attacker Auto-Focus"
+                    badge="Costs 1 Link"
+                    body={<p>If Attacker Link ≥ 2, automatically spends 1 Link to reroll weak or blank Yellow/Red attack dice.</p>}
+                  >
+                    <label className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 hover:border-zinc-700">
+                      <input
+                        type="checkbox"
+                        checked={attackerAutoFocus}
+                        onChange={(e) => setAttackerAutoFocus(e.target.checked)}
+                        className="accent-violet-500"
+                      />
+                      <span className="text-[11px] text-zinc-300">ATK Auto-Focus</span>
+                    </label>
+                  </TacticalTooltip>
+                  <TacticalTooltip
+                    block
+                    title="Defender Auto-Focus"
+                    badge="Costs 1 Link"
+                    body={<p>If Defender Link ≥ 2, automatically spends 1 Link to reroll weak or blank White/Blue defense dice.</p>}
+                  >
+                    <label className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 hover:border-zinc-700">
+                      <input
+                        type="checkbox"
+                        checked={defenderAutoFocus}
+                        onChange={(e) => setDefenderAutoFocus(e.target.checked)}
+                        className="accent-violet-500"
+                      />
+                      <span className="text-[11px] text-zinc-300">DEF Auto-Focus</span>
+                    </label>
+                  </TacticalTooltip>
                 </div>
 
                 {/* Part Designation / Parry Selectors */}
@@ -392,9 +434,19 @@ export function CombatSandbox() {
                       </span>
                     </div>
                     {lastResult.blackDieRoll && (
-                      <span className="rounded bg-zinc-950 border border-zinc-700 px-2 py-0.5 font-mono text-[10px] text-zinc-300">
-                        Black d6: {lastResult.blackDieRoll.toUpperCase()}
-                      </span>
+                      <TacticalTooltip
+                        title="Black Hit Location Die (d6)"
+                        badge={lastResult.blackDieRoll.toUpperCase()}
+                        body={
+                          <p>
+                            Determines which modular body part is struck: Torso, Backpack, Left Arm, Right Arm, Chassis, or <strong>Pilot Choice (◎)</strong>.
+                          </p>
+                        }
+                      >
+                        <span className="cursor-help rounded bg-zinc-950 border border-zinc-700 px-2 py-0.5 font-mono text-[10px] text-zinc-300">
+                          Black d6: {lastResult.blackDieRoll.toUpperCase()}
+                        </span>
+                      </TacticalTooltip>
                     )}
                   </div>
 

@@ -11,6 +11,7 @@ import {
   STARTER_SQUADS,
 } from '../engine/catalog';
 import type { CombatantMech, PartSlot, Stance } from '../engine/types';
+import { TacticalTooltip } from './TacticalTooltip';
 
 interface MechSheetCardProps {
   role: 'ATTACKER' | 'DEFENDER';
@@ -27,11 +28,11 @@ const SLOT_LABELS: Record<PartSlot, string> = {
   backpack: 'Backpack (B)',
 };
 
-const STANCE_BTNS: Array<{ id: Stance; label: string; activeCls: string }> = [
-  { id: 'offensive', label: 'OFF', activeCls: 'bg-red-500/25 border-red-500 text-red-200' },
-  { id: 'defensive', label: 'DEF', activeCls: 'bg-amber-500/25 border-amber-400 text-amber-200' },
-  { id: 'mobility', label: 'MOB', activeCls: 'bg-sky-500/25 border-sky-400 text-sky-200' },
-  { id: 'shutdown', label: 'SHUT', activeCls: 'bg-zinc-600/40 border-zinc-400 text-zinc-200' },
+const STANCE_BTNS: Array<{ id: Stance; label: string; activeCls: string; desc: string }> = [
+  { id: 'offensive', label: 'OFF', activeCls: 'bg-red-500/25 border-red-500 text-red-200', desc: 'Activates hollow Yellow & Red attack icons (✸/♦) for maximum lethality.' },
+  { id: 'defensive', label: 'DEF', activeCls: 'bg-amber-500/25 border-amber-400 text-amber-200', desc: 'Activates hollow White double-shield icons (🛡🛡) to tank incoming Light Hits.' },
+  { id: 'mobility', label: 'MOB', activeCls: 'bg-sky-500/25 border-sky-400 text-sky-200', desc: 'Doubles Maneuver range and activates hollow Blue Dodge icons (↪) to evade Heavy Hits.' },
+  { id: 'shutdown', label: 'SHUT', activeCls: 'bg-zinc-600/40 border-zinc-400 text-zinc-200', desc: 'Forced at 0 Link: Mech cannot act or dodge until Rebooted on its next activation.' },
 ];
 
 export function MechSheetCard({ role, mech, onChange, highlightedSlot }: MechSheetCardProps) {
@@ -188,17 +189,18 @@ export function MechSheetCard({ role, mech, onChange, highlightedSlot }: MechShe
           </span>
           <div className="grid grid-cols-4 gap-1">
             {STANCE_BTNS.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => onChange({ ...mech, stance: s.id })}
-                className={`rounded border py-1 text-[10px] font-bold transition ${
-                  mech.stance === s.id
-                    ? s.activeCls
-                    : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:border-zinc-700 hover:text-zinc-300'
-                }`}
-              >
-                {s.label}
-              </button>
+              <TacticalTooltip key={s.id} block title={`${s.id.toUpperCase()} Stance`} badge={s.label} body={<p>{s.desc}</p>}>
+                <button
+                  onClick={() => onChange({ ...mech, stance: s.id })}
+                  className={`w-full rounded border py-1 text-[10px] font-bold transition ${
+                    mech.stance === s.id
+                      ? s.activeCls
+                      : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:border-zinc-700 hover:text-zinc-300'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              </TacticalTooltip>
             ))}
           </div>
         </div>
@@ -322,21 +324,34 @@ export function MechSheetCard({ role, mech, onChange, highlightedSlot }: MechShe
                     A{st.card.armor}/S{st.card.structure}
                     {st.card.parry > 0 ? `/P${st.card.parry}` : ''}
                   </span>
-                  <button
-                    onClick={() => cyclePartCondition(slot)}
-                    aria-label={`Cycle ${slot} condition`}
-                    className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
-                      st.destroyed
-                        ? 'bg-red-600/40 text-red-200 border border-red-500/50'
-                        : st.repaired
-                          ? 'bg-yellow-500/30 text-yellow-200 border border-yellow-500/50'
-                          : st.damaged
-                            ? 'bg-orange-500/35 text-orange-200 border border-orange-500/50'
-                            : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
-                    }`}
+                  <TacticalTooltip
+                    title={`${SLOT_LABELS[slot]} Condition`}
+                    badge={st.destroyed ? 'DEAD' : st.repaired ? 'REP' : st.damaged ? 'DMG' : 'OK'}
+                    body={
+                      <p>
+                        <strong>A{st.card.armor}</strong> = White Defense dice while Intact.{' '}
+                        <strong>S{st.card.structure}</strong> = White Defense dice while Damaged (0 means destroyed on first Penetration!).{' '}
+                        {st.card.parry > 0 && <><strong>P{st.card.parry}</strong> = Melee Parry dice. </>}
+                        Click to cycle condition & test magnetic detachment live on the 3D miniature!
+                      </p>
+                    }
                   >
-                    {st.destroyed ? 'DEAD' : st.repaired ? 'REP' : st.damaged ? 'DMG' : 'OK'}
-                  </button>
+                    <button
+                      onClick={() => cyclePartCondition(slot)}
+                      aria-label={`Cycle ${slot} condition`}
+                      className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                        st.destroyed
+                          ? 'bg-red-600/40 text-red-200 border border-red-500/50'
+                          : st.repaired
+                            ? 'bg-yellow-500/30 text-yellow-200 border border-yellow-500/50'
+                            : st.damaged
+                              ? 'bg-orange-500/35 text-orange-200 border border-orange-500/50'
+                              : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {st.destroyed ? 'DEAD' : st.repaired ? 'REP' : st.damaged ? 'DMG' : 'OK'}
+                    </button>
+                  </TacticalTooltip>
                 </>
               )}
             </div>
@@ -346,46 +361,67 @@ export function MechSheetCard({ role, mech, onChange, highlightedSlot }: MechShe
 
       {/* Status Tokens */}
       <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-zinc-800/80">
-        <button
-          onClick={() => onChange({ ...mech, fragileTokens: (mech.fragileTokens + 1) % 4 })}
-          className={`rounded border px-2 py-0.5 text-[10px] font-semibold transition ${
-            mech.fragileTokens > 0
-              ? 'border-rose-500/70 bg-rose-500/20 text-rose-200'
-              : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300'
-          }`}
+        <TacticalTooltip
+          title="Fragile Tokens"
+          badge={`×${mech.fragileTokens}`}
+          body={<p>Each Fragile token reduces the defender's White Armor Defense pool by -1 die (minimum 1 White die).</p>}
         >
-          Fragile ×{mech.fragileTokens}
-        </button>
-        <button
-          onClick={() => onChange({ ...mech, immobilized: !mech.immobilized })}
-          className={`rounded border px-2 py-0.5 text-[10px] font-semibold transition ${
-            mech.immobilized
-              ? 'border-amber-500/70 bg-amber-500/20 text-amber-200'
-              : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300'
-          }`}
+          <button
+            onClick={() => onChange({ ...mech, fragileTokens: (mech.fragileTokens + 1) % 4 })}
+            className={`rounded border px-2 py-0.5 text-[10px] font-semibold transition ${
+              mech.fragileTokens > 0
+                ? 'border-rose-500/70 bg-rose-500/20 text-rose-200'
+                : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            Fragile ×{mech.fragileTokens}
+          </button>
+        </TacticalTooltip>
+        <TacticalTooltip
+          title="Immobilized"
+          body={<p>Prevents Maneuver & Movement actions (except Unstoppable) and disables Mobility Dodge bonuses.</p>}
         >
-          Immobilized
-        </button>
-        <button
-          onClick={() => onChange({ ...mech, lowProfile: !mech.lowProfile })}
-          className={`rounded border px-2 py-0.5 text-[10px] font-semibold transition ${
-            mech.lowProfile
-              ? 'border-emerald-500/70 bg-emerald-500/20 text-emerald-200'
-              : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300'
-          }`}
+          <button
+            onClick={() => onChange({ ...mech, immobilized: !mech.immobilized })}
+            className={`rounded border px-2 py-0.5 text-[10px] font-semibold transition ${
+              mech.immobilized
+                ? 'border-amber-500/70 bg-amber-500/20 text-amber-200'
+                : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            Immobilized
+          </button>
+        </TacticalTooltip>
+        <TacticalTooltip
+          title="Low Profile"
+          body={<p>Grants +1 Blue Dodge die against incoming Firing attacks (stealth / crouch profile).</p>}
         >
-          Low Profile
-        </button>
-        <button
-          onClick={() => onChange({ ...mech, kcArmorCharged: !mech.kcArmorCharged })}
-          className={`flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold transition ${
-            mech.kcArmorCharged
-              ? 'border-cyan-500/70 bg-cyan-500/20 text-cyan-200'
-              : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300'
-          }`}
+          <button
+            onClick={() => onChange({ ...mech, lowProfile: !mech.lowProfile })}
+            className={`rounded border px-2 py-0.5 text-[10px] font-semibold transition ${
+              mech.lowProfile
+                ? 'border-emerald-500/70 bg-emerald-500/20 text-emerald-200'
+                : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            Low Profile
+          </button>
+        </TacticalTooltip>
+        <TacticalTooltip
+          title="KC Reactive Armor"
+          body={<p>Charged reactive plating grants extra armor protection against incoming Penetration hits.</p>}
         >
-          <Wrench className="h-2.5 w-2.5" /> KC Armor
-        </button>
+          <button
+            onClick={() => onChange({ ...mech, kcArmorCharged: !mech.kcArmorCharged })}
+            className={`flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold transition ${
+              mech.kcArmorCharged
+                ? 'border-cyan-500/70 bg-cyan-500/20 text-cyan-200'
+                : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            <Wrench className="h-2.5 w-2.5" /> KC Armor
+          </button>
+        </TacticalTooltip>
       </div>
     </div>
   );

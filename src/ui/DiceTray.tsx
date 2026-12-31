@@ -1,5 +1,7 @@
 import { formatDieFace, isHollowActive } from '../engine/dice';
 import type { DieColor, RolledDie, Stance } from '../engine/types';
+import { describeRolledDie } from './diceTooltips';
+import { TacticalTooltip } from './TacticalTooltip';
 
 interface DiceTrayProps {
   title: string;
@@ -31,40 +33,54 @@ export function DiceTray({ title, dice, stance, subtitle }: DiceTrayProps) {
             const hasHollow = die.face.icons.some((ic) => ic.hollow);
             const hollowActivated = hasHollow && isHollowActive(die.color, stance);
             const glyph = formatDieFace(die.face, stance, die.color);
+            const tip = describeRolledDie(die, stance);
 
             return (
-              <div
+              <TacticalTooltip
                 key={die.id}
-                aria-label={`${die.color.toUpperCase()} d8 — ${die.face.id}${hollowActivated ? ' (Activated by Stance)' : ''}${die.exchangedTo ? ` Exchanged to ${die.exchangedTo}` : ''}${die.rerolled ? ' (Focus Rerolled)' : ''}`}
-                className={`relative flex h-11 min-w-11 flex-col items-center justify-center rounded-lg border-2 px-2 font-mono text-sm font-bold shadow-inner transition-transform ${COLOR_STYLES[die.color]} ${
-                  hollowActivated ? 'ring-2 ring-amber-400/70 ring-offset-1 ring-offset-zinc-950' : ''
-                }`}
+                title={tip.title}
+                badge={tip.badge}
+                body={
+                  <div className="space-y-1">
+                    {tip.lines.map((line, i) => (
+                      <p key={i}>{line}</p>
+                    ))}
+                  </div>
+                }
+                footer={tip.footer}
               >
-                <span className="leading-none">
-                  {die.exchangedTo === 'heavy_hit'
-                    ? '✸'
-                    : die.exchangedTo === 'dodge'
-                      ? '↪'
-                      : die.exchangedTo === 'defense'
-                        ? '🛡'
-                        : glyph}
-                </span>
-                {hollowActivated && (
-                  <span className="mt-0.5 text-[8px] font-sans font-bold uppercase tracking-tight text-amber-300">
-                    STANCE
+                <div
+                  aria-label={`${die.color.toUpperCase()} d8 — ${die.face.id}${hollowActivated ? ' (Activated by Stance)' : ''}${die.exchangedTo ? ` Exchanged to ${die.exchangedTo}` : ''}${die.rerolled ? ' (Focus Rerolled)' : ''}`}
+                  className={`relative flex h-11 min-w-11 cursor-help flex-col items-center justify-center rounded-lg border-2 px-2 font-mono text-sm font-bold shadow-inner transition-transform ${COLOR_STYLES[die.color]} ${
+                    hollowActivated ? 'ring-2 ring-amber-400/70 ring-offset-1 ring-offset-zinc-950' : ''
+                  }`}
+                >
+                  <span className="leading-none">
+                    {die.exchangedTo === 'heavy_hit'
+                      ? '✸'
+                      : die.exchangedTo === 'dodge'
+                        ? '↪'
+                        : die.exchangedTo === 'defense'
+                          ? '🛡'
+                          : glyph}
                   </span>
-                )}
-                {die.exchangedTo && (
-                  <span className="mt-0.5 text-[8px] font-sans font-bold uppercase tracking-tight text-emerald-300">
-                    EXCH
-                  </span>
-                )}
-                {die.rerolled && (
-                  <span className="absolute -right-1.5 -top-1.5 rounded-full bg-violet-600 px-1 text-[8px] font-bold text-white">
-                    F
-                  </span>
-                )}
-              </div>
+                  {hollowActivated && (
+                    <span className="mt-0.5 text-[8px] font-sans font-bold uppercase tracking-tight text-amber-300">
+                      STANCE
+                    </span>
+                  )}
+                  {die.exchangedTo && (
+                    <span className="mt-0.5 text-[8px] font-sans font-bold uppercase tracking-tight text-emerald-300">
+                      EXCH
+                    </span>
+                  )}
+                  {die.rerolled && (
+                    <span className="absolute -right-1.5 -top-1.5 rounded-full bg-violet-600 px-1 text-[8px] font-bold text-white">
+                      F
+                    </span>
+                  )}
+                </div>
+              </TacticalTooltip>
             );
           })}
         </div>

@@ -1,4 +1,4 @@
 export const RELEASE = {
-  version: '1.3.0',
-  title: 'Magnetic Blown-Off Mech Parts, Socket Sparks & Physics Debris',
+  version: '1.3.1',
+  title: 'Hover & Long-Tap Tooltips for Actions, Symbols & Dice',
 } as const;
