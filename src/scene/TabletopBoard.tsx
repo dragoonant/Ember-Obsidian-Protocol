@@ -7,13 +7,18 @@ import * as THREE from 'three';
 import type { BoardProjectile, BoardUnit, ControlZoneState, GameLogEntry, GameState } from '../engine/game';
 import {
   BOARD_SIZE,
+  checkLineOfSight,
   facingToRadians,
   getTerrainLargeGrids,
   gridKey,
+  isAdjacent,
   isInForwardArc,
+  isInRearArc,
+  manhattanRange,
   type GridPos,
   type TerrainPiece,
 } from '../engine/grid';
+import { toUnitRefs } from '../engine/game';
 import type { PartSlot } from '../engine/types';
 import {
   describeControlZone,
@@ -57,6 +62,8 @@ interface TabletopBoardProps {
   stagedVfx?: StagedVfxBurst | null;
   impactUnitId?: string | null;
   impactSlot?: PartSlot | null;
+  movePreviewUnit?: BoardUnit | null;
+  movePreviewMaxRange?: number;
   reachableTiles: Map<string, { pos: GridPos; cost: number; triggersCrushTerrainId?: string }>;
   attackTargetIds: Set<string>;
   projectileRangeTiles?: Set<string>;
@@ -766,6 +773,116 @@ function TacticalLaser({ from, to }: { from: GridPos; to: GridPos }) {
   );
 }
 
+interface PreviewSightline {
+  enemyId: string;
+  enemyPos: GridPos;
+  range: number;
+  isBackAttack: boolean;
+  coverDice: number;
+}
+
+/**
+ * Option A Move-Preview 3D Sightlines & Ghost Landing Ring:
+ * When hovering a reachable destination tile during Move, renders:
+ * - Translucent golden ghost ring on the candidate tile + stride path line
+ * - Color-coded elevated 3D sightlines to every enemy with LoS & Range from that spot:
+ *   Rose = Back Attack!, Emerald = Clear Shot (0 cover), Amber = Obstructed (+2W/+4W cover)
+ * - Crisp non-interactive midpoint tags (pointerEvents: none — KB Rule 25 safe!).
+ */
+function MoveLosPreviewLayer({
+  originPos,
+  previewPos,
+  sightlines,
+}: {
+  originPos: GridPos;
+  previewPos: GridPos;
+  sightlines: PreviewSightline[];
+}) {
+  const [ox, , oz] = gridToWorld(originPos);
+  const [px, , pz] = gridToWorld(previewPos);
+  const ghostRingRef = useRef<THREE.Mesh>(null);
+
+  const pathGeo = useMemo(
+    () =>
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(ox, 0.18, oz),
+        new THREE.Vector3(px, 0.18, pz),
+      ]),
+    [ox, oz, px, pz]
+  );
+
+  useFrame((state) => {
+    if (ghostRingRef.current) {
+      const s = 1 + Math.sin(state.clock.elapsedTime * 5.0) * 0.05;
+      ghostRingRef.current.scale.set(s, s, 1);
+    }
+  });
+
+  return (
+    <group>
+      {/* Stride preview line from current position to candidate destination */}
+      <lineSegments geometry={pathGeo}>
+        <lineBasicMaterial color="#38bdf8" transparent opacity={0.78} />
+      </lineSegments>
+
+      {/* Pulsing golden ghost landing ring on hovered destination tile */}
+      <mesh ref={ghostRingRef} position={[px, 0.13, pz]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.68, 0.88, 36]} />
+        <meshBasicMaterial color="#fbbf24" transparent opacity={0.92} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      <mesh position={[px, 0.11, pz]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.68, 32]} />
+        <meshBasicMaterial color="#fbbf24" transparent opacity={0.18} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+
+      {/* Elevated 3D LoS sightlines to every visible enemy in Range */}
+      {sightlines.map((sl) => {
+        const [ex, , ez] = gridToWorld(sl.enemyPos);
+        const start = new THREE.Vector3(px, 1.42, pz);
+        const end = new THREE.Vector3(ex, 1.42, ez);
+        const mid = start.clone().add(end).multiplyScalar(0.5);
+        const len = Math.max(0.1, start.distanceTo(end));
+        const quat = new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0),
+          end.clone().sub(start).normalize()
+        );
+        const color = sl.isBackAttack ? '#f43f5e' : sl.coverDice > 0 ? '#f59e0b' : '#10b981';
+        const tag = sl.isBackAttack
+          ? `R${sl.range} BACK!`
+          : sl.coverDice > 0
+            ? `R${sl.range} +${sl.coverDice}W`
+            : `R${sl.range} CLEAR`;
+        const badgeCls = sl.isBackAttack
+          ? 'border-rose-400/90 bg-rose-950/92 text-rose-100'
+          : sl.coverDice > 0
+            ? 'border-amber-400/90 bg-amber-950/92 text-amber-100'
+            : 'border-emerald-400/90 bg-emerald-950/92 text-emerald-100';
+
+        return (
+          <group key={sl.enemyId}>
+            <mesh position={mid} quaternion={quat}>
+              <cylinderGeometry args={[sl.isBackAttack ? 0.042 : 0.028, sl.isBackAttack ? 0.042 : 0.028, len, 6]} />
+              <meshBasicMaterial color={color} transparent opacity={sl.coverDice > 0 && !sl.isBackAttack ? 0.72 : 0.92} fog={false} />
+            </mesh>
+            <Html
+              position={[mid.x, 1.68, mid.z]}
+              center
+              zIndexRange={[20, 0]}
+              style={{ pointerEvents: 'none', userSelect: 'none' }}
+            >
+              <div
+                className={`whitespace-nowrap rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-black shadow-lg ${badgeCls}`}
+              >
+                {tag}
+              </div>
+            </Html>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 /**
  * High-visibility 3D tactical beacon for Active, Selected, or Target-Locked units:
  * - Pulsing outer ground halo + 4 rotating corner reticle brackets strictly OUTSIDE the miniature plinth base.
@@ -1117,6 +1234,8 @@ export function TabletopBoard({
   stagedVfx = null,
   impactUnitId = null,
   impactSlot = null,
+  movePreviewUnit = null,
+  movePreviewMaxRange = 0,
   reachableTiles,
   attackTargetIds,
   projectileRangeTiles,
@@ -1379,6 +1498,70 @@ export function TabletopBoard({
     return u && attackTargetIds.has(u.id) ? u : null;
   }, [hoveredTile, unitByGridKey, attackTargetIds]);
 
+  // Option A + B: Precompute LoS/Cover/Back-Attack sightlines for every reachable move tile!
+  const moveLosByTileKey = useMemo(() => {
+    const out = new Map<
+      string,
+      { sightlines: PreviewSightline[]; clearCount: number; coverCount: number; backCount: number }
+    >();
+    if (!movePreviewUnit || reachableTiles.size === 0 || movePreviewMaxRange <= 0) return out;
+    const enemies = state.units.filter((u) => !u.destroyed && u.side !== movePreviewUnit.side);
+    if (enemies.length === 0) return out;
+    const refs = toUnitRefs(state.units);
+
+    for (const [k, tile] of reachableTiles.entries()) {
+      const sightlines: PreviewSightline[] = [];
+      let clearCount = 0;
+      let coverCount = 0;
+      let backCount = 0;
+
+      for (const enemy of enemies) {
+        const dist = manhattanRange(tile.pos, enemy.pos);
+        const inRange =
+          movePreviewMaxRange <= 1 ? isAdjacent(tile.pos, enemy.pos) : dist <= movePreviewMaxRange;
+        if (!inRange) continue;
+        const los = checkLineOfSight(
+          tile.pos,
+          enemy.pos,
+          state.terrain,
+          refs,
+          movePreviewUnit.id,
+          enemy.id,
+          movePreviewUnit.isAerial,
+          enemy.isAerial
+        );
+        if (!los.hasLos) continue;
+        const isBackAttack = isInRearArc(enemy.pos, enemy.facing, tile.pos);
+        const coverDice = (los.terrainProtection ? 2 : 0) + (los.unitProtection ? 2 : 0);
+        sightlines.push({
+          enemyId: enemy.id,
+          enemyPos: enemy.pos,
+          range: dist,
+          isBackAttack,
+          coverDice,
+        });
+        if (isBackAttack) backCount++;
+        else if (coverDice > 0) coverCount++;
+        else clearCount++;
+      }
+
+      if (sightlines.length > 0) {
+        out.set(k, { sightlines, clearCount, coverCount, backCount });
+      }
+    }
+    return out;
+  }, [movePreviewUnit, movePreviewMaxRange, reachableTiles, state.units, state.terrain]);
+
+  const hoveredMovePreview = useMemo(() => {
+    if (!movePreviewUnit || !hoveredTile) return null;
+    const k = gridKey(hoveredTile);
+    if (!reachableTiles.has(k)) return null;
+    return {
+      pos: hoveredTile,
+      sightlines: moveLosByTileKey.get(k)?.sightlines ?? [],
+    };
+  }, [movePreviewUnit, hoveredTile, reachableTiles, moveLosByTileKey]);
+
   return (
     <div
       className="relative h-full w-full overflow-hidden bg-[#13151a] select-none"
@@ -1493,70 +1676,88 @@ export function TabletopBoard({
               opacity = 0.055;
             }
 
+            const losStats = reach ? moveLosByTileKey.get(k) : undefined;
+            const pipColor = losStats
+              ? losStats.backCount > 0
+                ? '#f43f5e'
+                : losStats.clearCount > 0
+                  ? '#10b981'
+                  : '#f59e0b'
+              : null;
+
             return (
-              <mesh
-                key={k}
-                position={[x, 0.082, z]}
-                rotation={[-Math.PI / 2, 0, 0]}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (performance.now() < suppressTileClickUntilRef.current) return;
-                  clearFeatureTipTimers();
-                  setFeatureTip(null);
-                  onTileClick(pos);
-                }}
-                onPointerOver={(e: ThreeEvent<PointerEvent>) => {
-                  e.stopPropagation();
-                  setHoveredTile(pos);
-                  onTileHover?.(pos);
-                  if (e.pointerType === 'mouse' && e.buttons === 0) {
+              <group key={k}>
+                <mesh
+                  position={[x, 0.082, z]}
+                  rotation={[-Math.PI / 2, 0, 0]}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (performance.now() < suppressTileClickUntilRef.current) return;
+                    clearFeatureTipTimers();
+                    setFeatureTip(null);
+                    onTileClick(pos);
+                  }}
+                  onPointerOver={(e: ThreeEvent<PointerEvent>) => {
+                    e.stopPropagation();
+                    setHoveredTile(pos);
+                    onTileHover?.(pos);
+                    if (e.pointerType === 'mouse' && e.buttons === 0) {
+                      const terr = terrainByGridKey.get(k);
+                      const zone = !terr && !occ ? controlZoneByGridKey.get(k) : undefined;
+                      if (terr) {
+                        scheduleFeatureHover(describeTerrainPiece(terr), e.clientX, e.clientY);
+                      } else if (zone) {
+                        scheduleFeatureHover(describeControlZone(zone), e.clientX, e.clientY);
+                      } else {
+                        scheduleFeatureHover(null);
+                      }
+                    }
+                  }}
+                  onPointerMove={(e: ThreeEvent<PointerEvent>) => {
+                    if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
                     const terr = terrainByGridKey.get(k);
                     const zone = !terr && !occ ? controlZoneByGridKey.get(k) : undefined;
                     if (terr) {
                       scheduleFeatureHover(describeTerrainPiece(terr), e.clientX, e.clientY);
                     } else if (zone) {
                       scheduleFeatureHover(describeControlZone(zone), e.clientX, e.clientY);
-                    } else {
+                    }
+                  }}
+                  onPointerOut={(e: ThreeEvent<PointerEvent>) => {
+                    e.stopPropagation();
+                    setHoveredTile((cur) => (cur && cur.col === pos.col && cur.row === pos.row ? null : cur));
+                    onTileHover?.(null);
+                    if (e.pointerType === 'mouse') {
                       scheduleFeatureHover(null);
                     }
-                  }
-                }}
-                onPointerMove={(e: ThreeEvent<PointerEvent>) => {
-                  if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
-                  const terr = terrainByGridKey.get(k);
-                  const zone = !terr && !occ ? controlZoneByGridKey.get(k) : undefined;
-                  if (terr) {
-                    scheduleFeatureHover(describeTerrainPiece(terr), e.clientX, e.clientY);
-                  } else if (zone) {
-                    scheduleFeatureHover(describeControlZone(zone), e.clientX, e.clientY);
-                  }
-                }}
-                onPointerOut={(e: ThreeEvent<PointerEvent>) => {
-                  e.stopPropagation();
-                  setHoveredTile((cur) => (cur && cur.col === pos.col && cur.row === pos.row ? null : cur));
-                  onTileHover?.(null);
-                  if (e.pointerType === 'mouse') {
-                    scheduleFeatureHover(null);
-                  }
-                }}
-                onPointerDown={(e: ThreeEvent<PointerEvent>) => {
-                  if (e.pointerType === 'touch') {
-                    const terr = terrainByGridKey.get(k);
-                    const zone = !terr && !occ ? controlZoneByGridKey.get(k) : undefined;
-                    if (terr) startFeatureLongTap(describeTerrainPiece(terr), e.clientX, e.clientY);
-                    else if (zone) startFeatureLongTap(describeControlZone(zone), e.clientX, e.clientY);
-                  }
-                }}
-                onPointerUp={() => endFeatureLongTap()}
-              >
-                <planeGeometry args={[TILE_SIZE * 0.96, TILE_SIZE * 0.96]} />
-                <meshBasicMaterial
-                  color={fillColor ?? '#000000'}
-                  transparent
-                  opacity={opacity}
-                  depthWrite={false}
-                />
-              </mesh>
+                  }}
+                  onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+                    if (e.pointerType === 'touch') {
+                      const terr = terrainByGridKey.get(k);
+                      const zone = !terr && !occ ? controlZoneByGridKey.get(k) : undefined;
+                      if (terr) startFeatureLongTap(describeTerrainPiece(terr), e.clientX, e.clientY);
+                      else if (zone) startFeatureLongTap(describeControlZone(zone), e.clientX, e.clientY);
+                    }
+                  }}
+                  onPointerUp={() => endFeatureLongTap()}
+                >
+                  <planeGeometry args={[TILE_SIZE * 0.96, TILE_SIZE * 0.96]} />
+                  <meshBasicMaterial
+                    color={fillColor ?? '#000000'}
+                    transparent
+                    opacity={opacity}
+                    depthWrite={false}
+                  />
+                </mesh>
+
+                {/* Option B: Reachable-Tile Firing Lane Pip (Rose = Back Attack, Emerald = Clear Shot, Amber = +2W Cover) */}
+                {pipColor && (
+                  <mesh position={[x + 0.64, 0.098, z - 0.64]} rotation={[-Math.PI / 2, 0, Math.PI / 4]}>
+                    <circleGeometry args={[0.19, 4]} />
+                    <meshBasicMaterial color={pipColor} transparent opacity={0.94} depthWrite={false} />
+                  </mesh>
+                )}
+              </group>
             );
           })}
         </group>
@@ -1628,6 +1829,15 @@ export function TabletopBoard({
         {/* Live Targeting Sightline */}
         {selectedUnit && hoveredEnemyUnit && (
           <TacticalLaser from={selectedUnit.pos} to={hoveredEnemyUnit.pos} />
+        )}
+
+        {/* Option A: Move-Preview 3D Sightlines & Ghost Landing Ring */}
+        {movePreviewUnit && hoveredMovePreview && (
+          <MoveLosPreviewLayer
+            originPos={movePreviewUnit.pos}
+            previewPos={hoveredMovePreview.pos}
+            sightlines={hoveredMovePreview.sightlines}
+          />
         )}
 
         <ContactShadows position={[0, 0.02, 0]} opacity={0.48} scale={28} blur={1.6} far={4} />

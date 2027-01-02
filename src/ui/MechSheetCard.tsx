@@ -1,7 +1,8 @@
-import { Shield, Zap, Crosshair, RotateCcw, Wrench, AlertTriangle } from 'lucide-react';
+import { Shield, Zap, Crosshair, RotateCcw, Wrench, AlertTriangle, Swords } from 'lucide-react';
 import {
   ALL_PART_SLOTS,
   buildMechFromBlueprint,
+  getMechAttackActions,
   getMechPoints,
   getMechRemainingPartCount,
   getMechTotalDodge,
@@ -42,6 +43,7 @@ export function MechSheetCard({ role, mech, onChange, highlightedSlot }: MechShe
   const totalPts = getMechPoints(mech);
   const remainingParts = getMechRemainingPartCount(mech);
   const integrityLoss = remainingParts <= 2;
+  const equippedWeapons = getMechAttackActions(mech);
 
   const allPresets = STARTER_SQUADS.flatMap((sq) =>
     sq.mechs.map((bp) => ({ squad: sq, blueprint: bp }))
@@ -248,23 +250,57 @@ export function MechSheetCard({ role, mech, onChange, highlightedSlot }: MechShe
 
       {/* Derived Stat Summary */}
       <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-zinc-800/90 bg-zinc-950/70 px-2.5 py-1.5 text-center text-[11px]">
-        <div className="flex items-center justify-center gap-1 text-sky-300">
-          <Shield className="h-3.5 w-3.5" />
-          <span>Dodge: <strong>{totalDodge}B</strong></span>
-        </div>
-        <div className="flex items-center justify-center gap-1 text-amber-300">
-          <Zap className="h-3.5 w-3.5" />
-          <span>EV: <strong>{totalEV}Y</strong></span>
-        </div>
-        <div className={`flex items-center justify-center gap-1 ${integrityLoss ? 'text-red-400 font-bold' : 'text-zinc-300'}`}>
-          {integrityLoss ? <AlertTriangle className="h-3.5 w-3.5" /> : <Crosshair className="h-3.5 w-3.5" />}
-          <span>Parts: <strong>{remainingParts}</strong></span>
-        </div>
+        <TacticalTooltip
+          block
+          title="Dodge Pool (Blue d8)"
+          badge={`${totalDodge} Blue`}
+          body={<p>In Mobility Stance, rolls <strong>{totalDodge} Blue Dodge dice</strong> against attacks. Each <strong>↪ Dodge</strong> cancels a Heavy (✸) or Light (♦) Hit.</p>}
+        >
+          <div className="flex w-full cursor-help items-center justify-center gap-1 text-sky-300">
+            <Shield className="h-3.5 w-3.5" />
+            <span>Dodge: <strong>{totalDodge}B</strong></span>
+          </div>
+        </TacticalTooltip>
+        <TacticalTooltip
+          block
+          title="Electronic Value (EV)"
+          badge={`${totalEV} Yellow`}
+          body={<p>Rolls <strong>{totalEV} Yellow dice</strong> in Electronic Warfare Counter-Rolls (more ⚡ wins, then ♦, ties to initiator).</p>}
+        >
+          <div className="flex w-full cursor-help items-center justify-center gap-1 text-amber-300">
+            <Zap className="h-3.5 w-3.5" />
+            <span>EV: <strong>{totalEV}Y</strong></span>
+          </div>
+        </TacticalTooltip>
+        <TacticalTooltip
+          block
+          title="Remaining Parts (Integrity)"
+          badge={`${remainingParts} / 5`}
+          body={<p>Dropping to <strong>≤ 2 remaining parts</strong> triggers Integrity Loss (removed at End Phase). Losing Torso eliminates the Mech immediately.</p>}
+        >
+          <div className={`flex w-full cursor-help items-center justify-center gap-1 ${integrityLoss ? 'text-red-400 font-bold' : 'text-zinc-300'}`}>
+            {integrityLoss ? <AlertTriangle className="h-3.5 w-3.5" /> : <Crosshair className="h-3.5 w-3.5" />}
+            <span>Parts: <strong>{remainingParts}</strong></span>
+          </div>
+        </TacticalTooltip>
       </div>
 
       {/* Pilot Selector */}
       <div className="flex items-center gap-2">
-        <span className="w-16 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Pilot</span>
+        <TacticalTooltip
+          title={`Pilot: ${mech.pilot.name}`}
+          badge={`LV ${mech.pilot.linkMax}`}
+          body={
+            <p>
+              {mech.pilot.trait ? <><strong>{mech.pilot.trait}:</strong> {mech.pilot.traitDescription} </> : null}
+              Initiatives — SWF:{mech.pilot.initiative.swift} MEL:{mech.pilot.initiative.melee} PRJ:{mech.pilot.initiative.projectile} FIR:{mech.pilot.initiative.firing} MOV:{mech.pilot.initiative.movement} TAC:{mech.pilot.initiative.tactical} (lowest acts first).
+            </p>
+          }
+        >
+          <span className="w-16 shrink-0 cursor-help text-[10px] font-semibold uppercase tracking-wider text-zinc-400 underline decoration-dotted underline-offset-2">
+            Pilot
+          </span>
+        </TacticalTooltip>
         <select
           value={mech.pilot.id}
           onChange={(e) => handlePilotSwap(e.target.value)}
@@ -320,10 +356,25 @@ export function MechSheetCard({ role, mech, onChange, highlightedSlot }: MechShe
 
               {st && (
                 <>
-                  <span className="shrink-0 font-mono text-[10px] text-zinc-400">
-                    A{st.card.armor}/S{st.card.structure}
-                    {st.card.parry > 0 ? `/P${st.card.parry}` : ''}
-                  </span>
+                  <TacticalTooltip
+                    title={`${st.card.name} Stats`}
+                    badge={`A${st.card.armor}/S${st.card.structure}`}
+                    body={
+                      <p>
+                        <strong>A{st.card.armor}</strong> Armor White dice (Intact) •{' '}
+                        <strong>S{st.card.structure}</strong> Structure White dice (Damaged)
+                        {st.card.parry > 0 ? ` • P${st.card.parry} Melee Parry dice` : ''}
+                        {st.card.dodge > 0 ? ` • +${st.card.dodge}B Dodge` : ''}
+                        {st.card.electronic > 0 ? ` • +${st.card.electronic}Y EV` : ''}
+                        {st.card.maneuver > 0 ? ` • Maneuver ${st.card.maneuver}` : ''}.
+                      </p>
+                    }
+                  >
+                    <span className="shrink-0 cursor-help font-mono text-[10px] text-zinc-400 underline decoration-dotted underline-offset-2">
+                      A{st.card.armor}/S{st.card.structure}
+                      {st.card.parry > 0 ? `/P${st.card.parry}` : ''}
+                    </span>
+                  </TacticalTooltip>
                   <TacticalTooltip
                     title={`${SLOT_LABELS[slot]} Condition`}
                     badge={st.destroyed ? 'DEAD' : st.repaired ? 'REP' : st.damaged ? 'DMG' : 'OK'}
@@ -358,6 +409,46 @@ export function MechSheetCard({ role, mech, onChange, highlightedSlot }: MechShe
           );
         })}
       </div>
+
+      {/* Equipped Weapons & Ranges Summary (Hover / Long-Tap Inspectable!) */}
+      {equippedWeapons.length > 0 && (
+        <div className="space-y-1 border-t border-zinc-800/80 pt-2">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+            Equipped Weapons &amp; Ranges
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {equippedWeapons.map((item, idx) => {
+              const rLabel = item.action.range && item.action.range > 0 ? `R${item.action.range}` : 'Melee';
+              return (
+                <TacticalTooltip
+                  key={`${item.slot}-${item.action.id}-${idx}`}
+                  title={item.action.name}
+                  badge={`${item.action.yellowDice}Y/${item.action.redDice}R • ${rLabel}`}
+                  body={
+                    <div className="space-y-1">
+                      <p>
+                        <strong>Range:</strong>{' '}
+                        {item.action.range && item.action.range > 0 ? `${item.action.range} tiles (Manhattan)` : 'Adjacent Melee'}.
+                      </p>
+                      <p>
+                        <strong>Dice:</strong> {item.action.yellowDice} Yellow / {item.action.redDice} Red d8.
+                      </p>
+                      {item.action.description && <p className="text-zinc-300">{item.action.description}</p>}
+                    </div>
+                  }
+                  footer={`Part: ${item.partName}`}
+                >
+                  <span className="inline-flex cursor-help items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950/80 px-2 py-0.5 text-[10px] text-zinc-200 hover:border-amber-400/60">
+                    <Swords className="h-2.5 w-2.5 text-amber-400" />
+                    <span className="max-w-[115px] truncate font-semibold">{item.action.name}</span>
+                    <span className="font-mono font-bold text-sky-300">{rLabel}</span>
+                  </span>
+                </TacticalTooltip>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Status Tokens */}
       <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-zinc-800/80">

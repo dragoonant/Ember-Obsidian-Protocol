@@ -61,6 +61,11 @@ import { ActionAnnouncementOverlay } from './ActionAnnouncementOverlay';
 import { BattlefieldIntelModal } from './BattlefieldIntelModal';
 import { CombatDiceModal, type CombatModalPayload } from './CombatDiceModal';
 import { TacticalTooltip } from './TacticalTooltip';
+import {
+  buildOrderedDialEntries,
+  TimingDialRevealModal,
+  TimingDialRibbon,
+} from './TimingDialRevealModal';
 import { UnitDossierModal } from './UnitDossierModal';
 
 const PHASES_DISPLAY = ['command', 'planning', 'action', 'automatic', 'delay', 'end'] as const;
@@ -212,6 +217,7 @@ export function TabletopView({
   const [peekBoard, setPeekBoard] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [gmOpen, setGmOpen] = useState(false);
+  const [dialRevealRound, setDialRevealRound] = useState<number | null>(null);
 
   // Combat Dice Modal & Post-Dice 3D Reveal Staging (so firing/damage NEVER spoils the dice roll!)
   const [combatModal, setCombatModal] = useState<CombatModalPayload | null>(null);
@@ -488,9 +494,9 @@ export function TabletopView({
     return false;
   }, [aiSide, state]);
 
-  // Automatic Tactical AI turn driver (PAUSES cleanly while CombatDiceModal is open OR post-dice 3D animations are playing!)
+  // Automatic Tactical AI turn driver (PAUSES cleanly while CombatDiceModal, Dial Reveal, OR post-dice 3D animations are active!)
   useEffect(() => {
-    if (!isAiTurn || !aiSide || combatModal !== null || isRevealingCombat) return;
+    if (!isAiTurn || !aiSide || combatModal !== null || isRevealingCombat || dialRevealRound !== null) return;
     const latestEntry = state.log[state.log.length - 1];
     const delayMs = latestEntry?.kind === 'move' ? 1150 : 680;
     const timer = window.setTimeout(() => {
@@ -501,7 +507,7 @@ export function TabletopView({
       }
     }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [isAiTurn, aiSide, state, combatModal, isRevealingCombat]);
+  }, [isAiTurn, aiSide, state, combatModal, isRevealingCombat, dialRevealRound]);
 
   const handleLockPlanningWithAi = () => {
     let working = state;
@@ -512,6 +518,7 @@ export function TabletopView({
       }
     }
     working = dispatchGameAction(working, { type: 'LOCK_PLANNING_PHASE' });
+    setDialRevealRound(working.round);
     commitState(working, true);
   };
 
@@ -526,6 +533,7 @@ export function TabletopView({
     setIsRevealingCombat(false);
     setImpactUnitId(null);
     setImpactSlot(null);
+    setDialRevealRound(null);
     lastShownCombatSeqRef.current = prev.lastCombatSeq ?? 0;
     setCombatModal(null);
     setInternalState(prev);
@@ -542,6 +550,7 @@ export function TabletopView({
     setIsRevealingCombat(false);
     setImpactUnitId(null);
     setImpactSlot(null);
+    setDialRevealRound(null);
     const fresh = createStarterMatch(scenarioId, makeFreshSeed(), newMode, newDiff);
     lastShownCombatSeqRef.current = 0;
     setCombatModal(null);
@@ -761,9 +770,41 @@ export function TabletopView({
     return state.units.some((e) => e.kind === 'mech' && !e.destroyed && e.side !== activeUnit.side);
   }, [activeUnit, state.units]);
 
+  const orderedDialEntries = useMemo(
+    () => (state.phase === 'action' ? buildOrderedDialEntries(state) : []),
+    [state]
+  );
+
+  // Move-Preview LoS source unit & max weapon range (Option A+B!)
+  const movePreviewUnit = useMemo(() => {
+    if (state.phase === 'action' && activeUnit && (maneuverArmed || armedMoveAction)) return activeUnit;
+    if (state.phase === 'command' && effectiveCommandMech && selectedDroneForCommand) return selectedDroneForCommand;
+    return null;
+  }, [state.phase, activeUnit, maneuverArmed, armedMoveAction, effectiveCommandMech, selectedDroneForCommand]);
+
+  const movePreviewMaxRange = useMemo(() => {
+    if (!movePreviewUnit) return 0;
+    if (movePreviewUnit.mech) {
+      const acts = getMechAttackActions(movePreviewUnit.mech);
+      if (acts.length === 0) return 0;
+      const maxR = Math.max(...acts.map((a) => ((a.action.range ?? 0) > 0 ? (a.action.range ?? 0) : 1)));
+      return maxR;
+    }
+    if (movePreviewUnit.drone) {
+      const droneActs = movePreviewUnit.drone.actions ?? [];
+      if (droneActs.length === 0) return 4;
+      return Math.max(...droneActs.map((a) => ((a.range ?? 0) > 0 ? (a.range ?? 0) : 1)));
+    }
+    return 0;
+  }, [movePreviewUnit]);
+
   const needsPlanningModal = state.phase === 'planning' && !peekBoard;
   const needsStanceModal =
-    state.phase === 'action' && !isAiTurn && Boolean(activeUnit?.mech && !activeUnit.choseStanceThisActivation) && !peekBoard;
+    state.phase === 'action' &&
+    dialRevealRound === null &&
+    !isAiTurn &&
+    Boolean(activeUnit?.mech && !activeUnit.choseStanceThisActivation) &&
+    !peekBoard;
 
   const containerHeightClass = fullScreen ? 'h-dvh' : 'h-[calc(100dvh-118px)] min-h-[560px]';
 
@@ -781,6 +822,8 @@ export function TabletopView({
           stagedVfx={stagedVfx}
           impactUnitId={impactUnitId}
           impactSlot={impactSlot}
+          movePreviewUnit={movePreviewUnit}
+          movePreviewMaxRange={movePreviewMaxRange}
           reachableTiles={reachableTiles}
           attackTargetIds={attackTargetIds}
           projectileRangeTiles={projectileRangeTiles}
@@ -955,6 +998,17 @@ export function TabletopView({
             <MapPin className="h-3.5 w-3.5 text-amber-400" />
           </button>
         </TacticalTooltip>
+
+        {/* Persistent Action-Phase Speed Dial Turn-Order Ribbon (Option 1!) */}
+        {state.phase === 'action' && dialRevealRound === null && orderedDialEntries.length > 0 && (
+          <TimingDialRibbon
+            entries={orderedDialEntries}
+            onSelectUnit={(u) => {
+              setSelectedUnitId(u.id);
+              centerCameraOn(u.pos);
+            }}
+          />
+        )}
 
         {/* Subtle AI Thinking / Autosave / Peek Board Chips */}
         {isAiTurn && !combatModal && (
@@ -2101,6 +2155,16 @@ export function TabletopView({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Simultaneous Speed (Timing) Dial Flip-Reveal Modal (right after Planning Phase lock-in!) */}
+      {dialRevealRound !== null && state.phase === 'action' && orderedDialEntries.length > 0 && (
+        <TimingDialRevealModal
+          round={dialRevealRound}
+          entries={orderedDialEntries}
+          portraitFor={pilotPortraitFor}
+          onContinue={() => setDialRevealRound(null)}
+        />
       )}
 
       {/* Animated Combat & d8 Dice Resolution Modal */}
