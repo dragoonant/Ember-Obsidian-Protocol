@@ -56,7 +56,12 @@ import {
 } from '../engine/game';
 import { computeReachableMoves, gridKey, manhattanRange, type Facing, type GridPos } from '../engine/grid';
 import type { ActionCard, PartSlot, ProjectileCard, Stance, StarterSquad } from '../engine/types';
-import { TabletopBoard, type StagedAnimTrigger, type StagedVfxBurst } from '../scene/TabletopBoard';
+import {
+  TabletopBoard,
+  type FocusedWeaponRange,
+  type StagedAnimTrigger,
+  type StagedVfxBurst,
+} from '../scene/TabletopBoard';
 import { ActionAnnouncementOverlay } from './ActionAnnouncementOverlay';
 import { BattlefieldIntelModal } from './BattlefieldIntelModal';
 import { CombatDiceModal, type CombatModalPayload } from './CombatDiceModal';
@@ -278,6 +283,7 @@ export function TabletopView({
   const [showOverlays, setShowOverlays] = useState(true);
   const [gmMoveMode, setGmMoveMode] = useState(false);
   const [hoveredPos, setHoveredPos] = useState<GridPos | null>(null);
+  const [hoveredWeapon, setHoveredWeapon] = useState<FocusedWeaponRange | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ pos: GridPos; seq: number } | null>(null);
   const [matchNonce, setMatchNonce] = useState(0);
 
@@ -440,6 +446,7 @@ export function TabletopView({
     setArmedAction(null);
     setArmedMoveAction(null);
     setArmedProjectile(null);
+    setHoveredWeapon(null);
     setManeuverArmed(false);
     setGmMoveMode(false);
     setPeekBoard(false);
@@ -798,6 +805,31 @@ export function TabletopView({
     return 0;
   }, [movePreviewUnit]);
 
+  // Solution A: Isolate & fill a specific weapon's Manhattan range when hovering or arming its button
+  const focusedWeapon = useMemo<FocusedWeaponRange | null>(() => {
+    if (hoveredWeapon) return hoveredWeapon;
+    if (armedAction) {
+      return {
+        id: armedAction.action.id,
+        name: armedAction.action.name,
+        range: armedAction.action.range,
+        type: armedAction.action.type,
+        description: armedAction.action.description,
+      };
+    }
+    if (armedProjectile) {
+      return {
+        id: armedProjectile.action.id,
+        name: armedProjectile.projectileCard.name,
+        range: armedProjectile.action.range ?? 6,
+        type: armedProjectile.action.type,
+        description: armedProjectile.action.description,
+        isProjectile: true,
+      };
+    }
+    return null;
+  }, [hoveredWeapon, armedAction, armedProjectile]);
+
   const needsPlanningModal = state.phase === 'planning' && !peekBoard;
   const needsStanceModal =
     state.phase === 'action' &&
@@ -824,6 +856,7 @@ export function TabletopView({
           impactSlot={impactSlot}
           movePreviewUnit={movePreviewUnit}
           movePreviewMaxRange={movePreviewMaxRange}
+          focusedWeapon={focusedWeapon}
           reachableTiles={reachableTiles}
           attackTargetIds={attackTargetIds}
           projectileRangeTiles={projectileRangeTiles}
@@ -1558,59 +1591,73 @@ export function TabletopView({
                     ? 'No legal enemy in Range, Front Arc, or Line of Sight.'
                     : null;
                 return (
-                  <TacticalTooltip
+                  <div
                     key={`${item.slot}-${item.action.id}-${idx}`}
-                    title={item.action.name}
-                    badge={`${item.action.type} • ${item.slot.toUpperCase()}`}
-                    body={
-                      <div className="space-y-1">
-                        <p>
-                          Rolls <strong className="text-amber-300">{item.action.yellowDice} Yellow (Precision)</strong> &amp;{' '}
-                          <strong className="text-red-300">{item.action.redDice} Red (Heavy)</strong> d8 dice at{' '}
-                          <strong>{item.action.range === 0 ? 'Adjacent Melee' : `Range ${item.action.range}`}</strong>.
-                        </p>
-                        {item.action.description && (
-                          <p className="text-zinc-300">{item.action.description}</p>
-                        )}
-                        {lockReason && (
-                          <p className="font-semibold text-red-300">Locked: {lockReason}</p>
-                        )}
-                      </div>
+                    onMouseEnter={() =>
+                      setHoveredWeapon({
+                        id: item.action.id,
+                        name: item.action.name,
+                        range: item.action.range,
+                        type: item.action.type,
+                        description: item.action.description,
+                      })
                     }
-                    footer={
-                      !lockReason
-                        ? `Costs 1 ■ Action Tick • ${targets.length} valid target(s) in sight`
-                        : 'Costs 1 ■ Action Tick'
-                    }
+                    onMouseLeave={() => setHoveredWeapon(null)}
+                    className="inline-flex"
                   >
-                    <button
-                      disabled={!check.legal || targets.length === 0}
-                      onClick={() => {
-                        setManeuverArmed(false);
-                        setArmedMoveAction(null);
-                        setArmedProjectile(null);
-                        setArmedAction(isArmed ? null : { slot: item.slot, action: item.action });
-                      }}
-                      className={`flex h-10 flex-col justify-center rounded-xl border px-3 text-left transition disabled:opacity-30 ${
-                        isArmed
-                          ? 'border-red-400 bg-red-500/25 text-red-100 ring-1 ring-red-400'
-                          : 'border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-amber-400'
-                      }`}
+                    <TacticalTooltip
+                      title={item.action.name}
+                      badge={`${item.action.type} • ${item.slot.toUpperCase()}`}
+                      body={
+                        <div className="space-y-1">
+                          <p>
+                            Rolls <strong className="text-amber-300">{item.action.yellowDice} Yellow (Precision)</strong> &amp;{' '}
+                            <strong className="text-red-300">{item.action.redDice} Red (Heavy)</strong> d8 dice at{' '}
+                            <strong>{item.action.range === 0 ? 'Adjacent Melee' : `Range ${item.action.range}`}</strong>.
+                          </p>
+                          {item.action.description && (
+                            <p className="text-zinc-300">{item.action.description}</p>
+                          )}
+                          {lockReason && (
+                            <p className="font-semibold text-red-300">Locked: {lockReason}</p>
+                          )}
+                        </div>
+                      }
+                      footer={
+                        !lockReason
+                          ? `Costs 1 ■ Action Tick • ${targets.length} valid target(s) in sight`
+                          : 'Costs 1 ■ Action Tick'
+                      }
                     >
-                      <div className="flex items-center gap-1.5 text-[11px] font-black leading-tight">
-                        <Swords className="h-3 w-3 text-amber-400" />
-                        <span className="max-w-[130px] truncate">{item.action.name}</span>
-                        {targets.length > 0 && (
-                          <span className="rounded-full bg-red-500/30 px-1.5 text-[9px] font-mono text-red-200">
-                            {targets.length}
-                          </span>
-                        )}
-                      </div>
-                      <div className="font-mono text-[9px] text-amber-300/90">
-                        {item.action.yellowDice}Y/{item.action.redDice}R • R{item.action.range === 0 ? 'Melee' : item.action.range}
-                      </div>
-                    </button>
-                  </TacticalTooltip>
+                      <button
+                        disabled={!check.legal || targets.length === 0}
+                        onClick={() => {
+                          setManeuverArmed(false);
+                          setArmedMoveAction(null);
+                          setArmedProjectile(null);
+                          setArmedAction(isArmed ? null : { slot: item.slot, action: item.action });
+                        }}
+                        className={`flex h-10 flex-col justify-center rounded-xl border px-3 text-left transition disabled:opacity-30 ${
+                          isArmed
+                            ? 'border-red-400 bg-red-500/25 text-red-100 ring-1 ring-red-400'
+                            : 'border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-amber-400'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-[11px] font-black leading-tight">
+                          <Swords className="h-3 w-3 text-amber-400" />
+                          <span className="max-w-[130px] truncate">{item.action.name}</span>
+                          {targets.length > 0 && (
+                            <span className="rounded-full bg-red-500/30 px-1.5 text-[9px] font-mono text-red-200">
+                              {targets.length}
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-mono text-[9px] text-amber-300/90">
+                          {item.action.yellowDice}Y/{item.action.redDice}R • R{item.action.range === 0 ? 'Melee' : item.action.range}
+                        </div>
+                      </button>
+                    </TacticalTooltip>
+                  </div>
                 );
               })}
 
@@ -1620,44 +1667,59 @@ export function TabletopView({
                 const isArmed = armedProjectile?.action.id === item.action.id;
                 const ammoLeft = item.action.ammo ? activeUnit.ammoRemaining[item.action.id] ?? 0 : null;
                 return (
-                  <TacticalTooltip
+                  <div
                     key={`proj-${item.slot}-${idx}`}
-                    title={item.projectileCard.name}
-                    badge={`Projectile • R${item.action.range ?? 6}`}
-                    body={
-                      <div className="space-y-1">
-                        <p>
-                          Launches a guided ordnance token up to <strong>Range {item.action.range ?? 6}</strong>. In the <strong>Delay Phase</strong> it seeks nearby enemies and detonates for Explosion Damage!
-                        </p>
-                        {item.action.description && <p className="text-zinc-300">{item.action.description}</p>}
-                        {!check.legal && <p className="font-semibold text-red-300">Locked: {check.reason}</p>}
-                      </div>
+                    onMouseEnter={() =>
+                      setHoveredWeapon({
+                        id: item.action.id,
+                        name: item.projectileCard.name,
+                        range: item.action.range ?? 6,
+                        type: item.action.type,
+                        description: item.action.description,
+                        isProjectile: true,
+                      })
                     }
-                    footer={`Costs 1 ■ Action Tick${ammoLeft !== null ? ` • Ammo remaining: ${ammoLeft}` : ''}`}
+                    onMouseLeave={() => setHoveredWeapon(null)}
+                    className="inline-flex"
                   >
-                    <button
-                      disabled={!check.legal}
-                      onClick={() => {
-                        setManeuverArmed(false);
-                        setArmedAction(null);
-                        setArmedMoveAction(null);
-                        setArmedProjectile(isArmed ? null : item);
-                      }}
-                      className={`flex h-10 flex-col justify-center rounded-xl border px-3 text-left transition disabled:opacity-30 ${
-                        isArmed
-                          ? 'border-orange-400 bg-orange-500/25 text-orange-100'
-                          : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-orange-400'
-                      }`}
+                    <TacticalTooltip
+                      title={item.projectileCard.name}
+                      badge={`Projectile • R${item.action.range ?? 6}`}
+                      body={
+                        <div className="space-y-1">
+                          <p>
+                            Launches a guided ordnance token up to <strong>Range {item.action.range ?? 6}</strong>. In the <strong>Delay Phase</strong> it seeks nearby enemies and detonates for Explosion Damage!
+                          </p>
+                          {item.action.description && <p className="text-zinc-300">{item.action.description}</p>}
+                          {!check.legal && <p className="font-semibold text-red-300">Locked: {check.reason}</p>}
+                        </div>
+                      }
+                      footer={`Costs 1 ■ Action Tick${ammoLeft !== null ? ` • Ammo remaining: ${ammoLeft}` : ''}`}
                     >
-                      <div className="flex items-center gap-1 text-[11px] font-black leading-tight">
-                        <Rocket className="h-3 w-3 text-orange-400" />
-                        <span className="max-w-[110px] truncate">{item.projectileCard.name}</span>
-                      </div>
-                      <div className="font-mono text-[9px] text-orange-300">
-                        R{item.action.range ?? 6}{ammoLeft !== null ? ` • ×${ammoLeft}` : ''}
-                      </div>
-                    </button>
-                  </TacticalTooltip>
+                      <button
+                        disabled={!check.legal}
+                        onClick={() => {
+                          setManeuverArmed(false);
+                          setArmedAction(null);
+                          setArmedMoveAction(null);
+                          setArmedProjectile(isArmed ? null : item);
+                        }}
+                        className={`flex h-10 flex-col justify-center rounded-xl border px-3 text-left transition disabled:opacity-30 ${
+                          isArmed
+                            ? 'border-orange-400 bg-orange-500/25 text-orange-100'
+                            : 'border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-orange-400'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1 text-[11px] font-black leading-tight">
+                          <Rocket className="h-3 w-3 text-orange-400" />
+                          <span className="max-w-[110px] truncate">{item.projectileCard.name}</span>
+                        </div>
+                        <div className="font-mono text-[9px] text-orange-300">
+                          R{item.action.range ?? 6}{ammoLeft !== null ? ` • ×${ammoLeft}` : ''}
+                        </div>
+                      </button>
+                    </TacticalTooltip>
+                  </div>
                 );
               })}
 

@@ -9,6 +9,7 @@ import {
   BOARD_SIZE,
   checkLineOfSight,
   facingToRadians,
+  facingVector,
   getTerrainLargeGrids,
   gridKey,
   isAdjacent,
@@ -18,8 +19,9 @@ import {
   type GridPos,
   type TerrainPiece,
 } from '../engine/grid';
-import { toUnitRefs } from '../engine/game';
-import type { PartSlot } from '../engine/types';
+import { getMechProjectileActions, toUnitRefs } from '../engine/game';
+import { getMechAttackActions } from '../engine/catalog';
+import type { ActionCard, PartSlot } from '../engine/types';
 import {
   describeControlZone,
   describeTerrainPiece,
@@ -52,6 +54,15 @@ export function gridToWorld(pos: GridPos): [number, number, number] {
   return [(pos.col - 5.5) * TILE_SIZE, 0, (pos.row - 5.5) * TILE_SIZE];
 }
 
+export interface FocusedWeaponRange {
+  id: string;
+  name: string;
+  range: number | null;
+  type: string;
+  description: string;
+  isProjectile?: boolean;
+}
+
 interface TabletopBoardProps {
   state: GameState;
   selectedUnitId: string | null;
@@ -64,6 +75,7 @@ interface TabletopBoardProps {
   impactSlot?: PartSlot | null;
   movePreviewUnit?: BoardUnit | null;
   movePreviewMaxRange?: number;
+  focusedWeapon?: FocusedWeaponRange | null;
   reachableTiles: Map<string, { pos: GridPos; cost: number; triggersCrushTerrainId?: string }>;
   attackTargetIds: Set<string>;
   projectileRangeTiles?: Set<string>;
@@ -755,6 +767,336 @@ function BattleVfxLayer({ log, stagedVfx }: { log: GameLogEntry[]; stagedVfx?: S
   );
 }
 
+interface WeaponRangeBand {
+  key: string;
+  range: number; // 0 = Adj Melee, >0 = Manhattan range
+  isMeleeAdj: boolean;
+  isProjectile: boolean;
+  omniDir: boolean;
+  label: string;
+  color: string;
+  badgeCls: string;
+  tiles: GridPos[];
+  tileKeys: Set<string>;
+  weaponIds: Set<string>;
+}
+
+/** Merges stepped Manhattan outer boundary strips into one crisp flat 3D ribbon BufferGeometry. */
+function buildSteppedBorderGeometry(
+  tiles: GridPos[],
+  tileKeys: Set<string>,
+  thickness: number,
+  y: number
+): THREE.BufferGeometry {
+  const verts: number[] = [];
+  const halfTile = TILE_SIZE * 0.5 - 0.05;
+  const ht = thickness * 0.5;
+
+  const pushQuad = (x0: number, z0: number, x1: number, z1: number) => {
+    verts.push(x0, y, z0, x0, y, z1, x1, y, z1);
+    verts.push(x0, y, z0, x1, y, z1, x1, y, z0);
+  };
+
+  for (const pos of tiles) {
+    const [wx, , wz] = gridToWorld(pos);
+    // North edge (row - 1)
+    if (!tileKeys.has(`${pos.col},${pos.row - 1}`)) {
+      pushQuad(wx - halfTile - ht, wz - halfTile - ht, wx + halfTile + ht, wz - halfTile + ht);
+    }
+    // South edge (row + 1)
+    if (!tileKeys.has(`${pos.col},${pos.row + 1}`)) {
+      pushQuad(wx - halfTile - ht, wz + halfTile - ht, wx + halfTile + ht, wz + halfTile + ht);
+    }
+    // West edge (col - 1)
+    if (!tileKeys.has(`${pos.col - 1},${pos.row}`)) {
+      pushQuad(wx - halfTile - ht, wz - halfTile - ht, wx - halfTile + ht, wz + halfTile + ht);
+    }
+    // East edge (col + 1)
+    if (!tileKeys.has(`${pos.col + 1},${pos.row}`)) {
+      pushQuad(wx + halfTile - ht, wz - halfTile - ht, wx + halfTile + ht, wz + halfTile + ht);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  return geo;
+}
+
+/**
+ * Solution A: Stepped Manhattan Weapon Range Perimeter Outlines + Hover/Arm Isolation.
+ * - Shows crisp stepped perimeter outlines for each unique weapon range on the selected unit
+ *   inside its 90° Forward Arc (with compact boundary labels like "R6 · Single Shot" / "Adj · Melee").
+ * - When hovering or arming a specific weapon button, isolates & softly fills that exact weapon's
+ *   Manhattan tiles while dimming other range bands!
+ */
+function WeaponRangeOverlayLayer({
+  unit,
+  focusedWeapon,
+  dimmedForMove,
+}: {
+  unit: BoardUnit;
+  focusedWeapon: FocusedWeaponRange | null;
+  dimmedForMove: boolean;
+}) {
+  const bands = useMemo<WeaponRangeBand[]>(() => {
+    const rawItems: Array<{
+      id: string;
+      name: string;
+      range: number;
+      isMeleeAdj: boolean;
+      isProjectile: boolean;
+      omniDir: boolean;
+    }> = [];
+
+    if (unit.mech) {
+      for (const item of getMechAttackActions(unit.mech)) {
+        const a: ActionCard = item.action;
+        const isMeleeAdj = a.range === null || a.range === 0;
+        const omniDir = /Omni[- ]?direction/i.test(a.description || '');
+        rawItems.push({
+          id: a.id,
+          name: a.name.replace(/\s*\(Common\)/i, ''),
+          range: isMeleeAdj ? 0 : a.range!,
+          isMeleeAdj,
+          isProjectile: false,
+          omniDir,
+        });
+      }
+      for (const item of getMechProjectileActions(unit)) {
+        const r = item.action.range ?? 6;
+        rawItems.push({
+          id: item.action.id,
+          name: item.projectileCard.name,
+          range: r,
+          isMeleeAdj: false,
+          isProjectile: true,
+          omniDir: true, // Projectiles deploy in any direction within range
+        });
+      }
+    } else if (unit.drone) {
+      for (const a of unit.drone.actions ?? []) {
+        const isMeleeAdj = a.range === null || a.range === 0;
+        rawItems.push({
+          id: a.id,
+          name: a.name,
+          range: isMeleeAdj ? 0 : a.range!,
+          isMeleeAdj,
+          isProjectile: false,
+          omniDir: true, // Auto drones fire 360° within range
+        });
+      }
+    }
+
+    // Group weapons sharing exact (range, isMeleeAdj, isProjectile, omniDir)
+    const grouped = new Map<
+      string,
+      {
+        range: number;
+        isMeleeAdj: boolean;
+        isProjectile: boolean;
+        omniDir: boolean;
+        names: string[];
+        weaponIds: Set<string>;
+      }
+    >();
+
+    for (const item of rawItems) {
+      const gk = `${item.isMeleeAdj ? 'adj' : item.range}:${item.isProjectile ? 'p' : 'w'}:${item.omniDir ? 'o' : 'f'}`;
+      const existing = grouped.get(gk);
+      if (existing) {
+        if (!existing.names.includes(item.name)) existing.names.push(item.name);
+        existing.weaponIds.add(item.id);
+      } else {
+        grouped.set(gk, {
+          range: item.range,
+          isMeleeAdj: item.isMeleeAdj,
+          isProjectile: item.isProjectile,
+          omniDir: item.omniDir,
+          names: [item.name],
+          weaponIds: new Set([item.id]),
+        });
+      }
+    }
+
+    // Sort longest range first so color assignment gives outer = gold, mid = amber/orange, melee = rose
+    const sorted = Array.from(grouped.entries()).sort((a, b) => b[1].range - a[1].range);
+    const nonMeleeFiring = sorted.filter(([, g]) => !g.isMeleeAdj && !g.isProjectile);
+
+    return sorted.map(([gk, g]) => {
+      const tiles: GridPos[] = [];
+      const tileKeys = new Set<string>();
+      for (let row = 0; row < BOARD_SIZE; row++) {
+        for (let col = 0; col < BOARD_SIZE; col++) {
+          const p = { col, row };
+          const isSelf = col === unit.pos.col && row === unit.pos.row;
+          const inDist = g.isMeleeAdj ? isAdjacent(unit.pos, p) : manhattanRange(unit.pos, p) <= g.range;
+          if (!inDist) continue;
+          if (!isSelf && !g.omniDir && !isInForwardArc(unit.pos, unit.facing, p)) continue;
+          tiles.push(p);
+          tileKeys.add(gridKey(p));
+        }
+      }
+
+      let color = '#facc15';
+      let badgeCls = 'border-amber-400/90 bg-zinc-950/92 text-amber-200';
+      if (g.isMeleeAdj) {
+        color = '#f43f5e';
+        badgeCls = 'border-rose-400/90 bg-rose-950/92 text-rose-200';
+      } else if (g.isProjectile) {
+        color = '#fb923c';
+        badgeCls = 'border-orange-400/90 bg-orange-950/92 text-orange-200';
+      } else {
+        const fireRank = nonMeleeFiring.findIndex(([k]) => k === gk);
+        if (fireRank === 0) {
+          color = '#facc15';
+          badgeCls = 'border-yellow-400/90 bg-zinc-950/92 text-yellow-200';
+        } else {
+          color = '#f59e0b';
+          badgeCls = 'border-amber-500/90 bg-amber-950/92 text-amber-200';
+        }
+      }
+
+      const shortName =
+        g.names.length > 1
+          ? `${g.names[0].slice(0, 14)} +${g.names.length - 1}`
+          : g.names[0].slice(0, 18);
+      const prefix = g.isMeleeAdj ? 'Adj' : `R${g.range}`;
+      const label = `${prefix} · ${shortName}`;
+
+      return {
+        key: gk,
+        range: g.range,
+        isMeleeAdj: g.isMeleeAdj,
+        isProjectile: g.isProjectile,
+        omniDir: g.omniDir,
+        label,
+        color,
+        badgeCls,
+        tiles,
+        tileKeys,
+        weaponIds: g.weaponIds,
+      };
+    });
+  }, [unit]);
+
+  // Precompute merged border geometries + boundary label world coords
+  const renderedBands = useMemo(() => {
+    const fVec = facingVector(unit.facing);
+    const perp = { dc: -fVec.dr, dr: fVec.dc };
+    const usedLabelAnchors = new Map<string, number>();
+
+    return bands.map((band, idx) => {
+      const isFocused = Boolean(focusedWeapon && band.weaponIds.has(focusedWeapon.id));
+      const thickness = isFocused ? 0.13 : 0.085;
+      const y = 0.106 + idx * 0.004 + (isFocused ? 0.015 : 0);
+      const geo = buildSteppedBorderGeometry(band.tiles, band.tileKeys, thickness, y);
+
+      // Anchor boundary label on the frontmost tile along unit's forward facing
+      let bestTile = unit.pos;
+      let bestScore = -Infinity;
+      for (const p of band.tiles) {
+        const dc = p.col - unit.pos.col;
+        const dr = p.row - unit.pos.row;
+        const fwd = dc * fVec.dc + dr * fVec.dr;
+        const lat = Math.abs(dc * perp.dc + dr * perp.dr);
+        const score = fwd * 10 - lat * 2;
+        if (score > bestScore) {
+          bestScore = score;
+          bestTile = p;
+        }
+      }
+
+      const [bx, , bz] = gridToWorld(bestTile);
+      const anchorKey = gridKey(bestTile);
+      const stackIdx = usedLabelAnchors.get(anchorKey) ?? 0;
+      usedLabelAnchors.set(anchorKey, stackIdx + 1);
+
+      const lx = bx + fVec.dc * 0.85 + perp.dc * (stackIdx * 1.45);
+      const lz = bz + fVec.dr * 0.85 + perp.dr * (stackIdx * 1.45);
+
+      return { band, geo, isFocused, labelPos: [lx, 0.24, lz] as [number, number, number] };
+    });
+  }, [bands, focusedWeapon, unit.facing, unit.pos]);
+
+  // Clean up merged geometries on unmount/update
+  useEffect(() => {
+    return () => {
+      renderedBands.forEach((rb) => rb.geo.dispose());
+    };
+  }, [renderedBands]);
+
+  const hasFocus = Boolean(focusedWeapon && renderedBands.some((rb) => rb.isFocused));
+
+  return (
+    <group>
+      {renderedBands.map(({ band, geo, isFocused, labelPos }) => {
+        const borderOpacity = dimmedForMove
+          ? 0.24
+          : hasFocus
+            ? isFocused
+              ? 0.96
+              : 0.16
+            : 0.72;
+        const showLabel = !dimmedForMove && (!hasFocus || isFocused);
+        const showFill = isFocused && !dimmedForMove;
+
+        return (
+          <group key={band.key}>
+            <mesh geometry={geo}>
+              <meshBasicMaterial
+                color={band.color}
+                transparent
+                opacity={borderOpacity}
+                side={THREE.DoubleSide}
+                depthWrite={false}
+              />
+            </mesh>
+
+            {/* Hover/Arm Isolation: softly tint all exact Manhattan tiles reachable by the focused weapon */}
+            {showFill &&
+              band.tiles
+                .filter((p) => !(p.col === unit.pos.col && p.row === unit.pos.row))
+                .map((p) => {
+                  const [tx, , tz] = gridToWorld(p);
+                  return (
+                    <mesh
+                      key={`fill-${band.key}-${p.col}-${p.row}`}
+                      position={[tx, 0.088, tz]}
+                      rotation={[-Math.PI / 2, 0, 0]}
+                    >
+                      <planeGeometry args={[TILE_SIZE * 0.94, TILE_SIZE * 0.94]} />
+                      <meshBasicMaterial
+                        color={band.color}
+                        transparent
+                        opacity={0.14}
+                        depthWrite={false}
+                      />
+                    </mesh>
+                  );
+                })}
+
+            {/* Crisp Floating Boundary Pill Label */}
+            {showLabel && (
+              <Html
+                position={labelPos}
+                center
+                zIndexRange={[18, 0]}
+                style={{ pointerEvents: 'none', userSelect: 'none' }}
+              >
+                <div
+                  className={`whitespace-nowrap rounded-md border px-1.5 py-0.5 font-mono text-[9px] font-black tracking-tight shadow-md ${band.badgeCls}`}
+                >
+                  {band.label}
+                </div>
+              </Html>
+            )}
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 /** Laser sightline connecting active attacker to hovered/selected target. */
 function TacticalLaser({ from, to }: { from: GridPos; to: GridPos }) {
   const geo = useMemo(() => {
@@ -1236,6 +1578,7 @@ export function TabletopBoard({
   impactSlot = null,
   movePreviewUnit = null,
   movePreviewMaxRange = 0,
+  focusedWeapon = null,
   reachableTiles,
   attackTargetIds,
   projectileRangeTiles,
@@ -1825,6 +2168,15 @@ export function TabletopBoard({
 
         <ProjectilesLayer projectiles={state.projectiles ?? []} />
         <BattleVfxLayer log={state.log} stagedVfx={stagedVfx} />
+
+        {/* Solution A: Stepped Manhattan Weapon Range Perimeters + Hover/Arm Isolation */}
+        {showOverlays && selectedUnit && (
+          <WeaponRangeOverlayLayer
+            unit={selectedUnit}
+            focusedWeapon={focusedWeapon}
+            dimmedForMove={Boolean(movePreviewUnit && reachableTiles.size > 0)}
+          />
+        )}
 
         {/* Live Targeting Sightline */}
         {selectedUnit && hoveredEnemyUnit && (
